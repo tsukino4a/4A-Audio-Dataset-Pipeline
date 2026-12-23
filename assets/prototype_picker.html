@@ -1,0 +1,1471 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>声音原型挑选工作台 · Prototype Picker</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-synthesis: none;
+    color: #e2e6ec;
+    background: #101216;
+    --panel: #181b21;
+    --border: #2b3039;
+    --muted: #8c95a3;
+    --accent: #7ee5bf;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 220px; }
+  body { margin: 0; background: #101216; color: #e2e6ec; font-size: 13px; }
+  button, input, select { font: inherit; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #22262e;
+    color: #c9d0dc;
+    padding: 7px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  button:hover { background: #2c323c; border-color: #47515e; }
+  button:disabled { opacity: .38; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .primary { background: #75dbb4; border-color: #75dbb4; color: #11251e; font-weight: 600; }
+  .primary:hover { background: #95eacc; border-color: #95eacc; }
+  input, select {
+    color: #dbe2ec;
+    background: #12151a;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    outline: none;
+    font-size: 12px;
+  }
+  input:focus, select:focus { border-color: #659c8a; box-shadow: 0 0 0 2px #7ee5bf14; }
+  input::placeholder { color: #647080; }
+
+  /* Topbar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: #14171c;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; flex-shrink: 0; }
+  .brand-icon {
+    display: grid;
+    place-items: center;
+    background: #243b33;
+    color: #85e4c0;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 24px;
+    line-height: 1;
+  }
+  h1 { font-size: 17px; font-weight: 650; letter-spacing: -.3px; margin: 0; }
+  .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .save-status-bar { font-size: 11.5px; color: #8cbba5; }
+
+  /* Sticky queue bar */
+  .queue-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #16191ff5;
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid #343b46;
+    box-shadow: 0 6px 20px #0003;
+    padding: 0 28px;
+  }
+  .queue-overview {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    min-height: 58px;
+    padding: 10px 0;
+  }
+  .queue-heading { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .count-badge {
+    font-size: 11px;
+    color: #b4bdca;
+    background: #262b34;
+    border: 1px solid #313844;
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-weight: 500;
+  }
+  .progress-summary { font-size: 10.5px; color: #a0aab8; min-width: 110px; }
+  .progress-summary span { display: block; margin-bottom: 5px; }
+  progress {
+    display: block;
+    width: 120px;
+    height: 3px;
+    appearance: none;
+    border: 0;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  progress::-webkit-progress-bar { background: #303743; }
+  progress::-webkit-progress-value { background: #75cba8; }
+  progress::-moz-progress-bar { background: #75cba8; }
+
+  .queue-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .filter-tabs {
+    display: flex;
+    gap: 2px;
+    background: #11141a;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .filter-tabs button { border: 0; background: transparent; color: #8995a6; padding: 5px 11px; font-size: 12px; }
+  .filter-tabs button.active { background: #2c333b; color: #d4f3e5; font-weight: 600; }
+  .filter-tabs button.sub-active { background: #33274a; color: #dcc8ff; font-weight: 600; }
+  .queue-btn { background: #23332c; border-color: #3d554b; color: #a6cbbb; }
+  .queue-btn:hover { background: #2e453b; border-color: #5a7f6f; }
+  .queue-btn.playing { background: #49312c; border-color: #8a5649; color: #f1c7b9; }
+  .tool-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+  .tool-label select { padding: 5px 7px; font-size: 11px; }
+
+  /* Collapsible bucket overview */
+  .tag-overview { border-top: 1px solid #252b34; padding: 9px 0 11px; color: #94a6a0; }
+  .tag-overview summary { cursor: pointer; font-size: 12px; user-select: none; }
+  .tag-overview summary > span { color: #c5d8cf; margin-left: 7px; }
+  .tag-overview summary > small { color: #71857b; font-size: 10.5px; margin-left: 12px; }
+  .project-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 9px;
+    max-height: 118px;
+    overflow: auto;
+    padding: 2px 2px 4px;
+  }
+  .project-tags button {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    color: #9bbaad;
+    background: #1d2524;
+    border-color: #2c3839;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .project-tags button:hover { background: #273532; border-color: #4c6860; }
+  .project-tags button[aria-pressed="true"] {
+    color: #e6fbf2;
+    border-color: #7ee5bf;
+    background: #2c473c;
+    font-weight: 600;
+  }
+  .pill {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .pill.ok { background: #1c3a30; color: #84e0bc; border: 1px solid #2e5e4d; }
+  .pill.warn { background: #332a1b; color: #e2be7d; border: 1px solid #594728; }
+  .pill.done { background: #75dbb4; color: #10241d; }
+  .pill.sub { background: #34264d; color: #d8c3ff; border: 1px solid #5a4285; }
+  .pill.excl { background: #472826; color: #f0b2ac; border: 1px solid #7d4540; }
+  .pill.excl-rev { background: #3b2f1c; color: #f0cb8b; border: 1px solid #6b532c; }
+  .project-tags button.is-excluded { opacity: .76; border-color: #6b3b36; background: #261a1a; }
+  .project-tags button.is-excluded > span:first-child { text-decoration: line-through; color: #b88c88; }
+  .project-tags button.is-excluded-rev { opacity: .86; border-color: #6b532c; background: #262016; }
+  .exclude-rev-btn { background: #2b2419; border-color: #594728; color: #e2be7d; }
+  .exclude-rev-btn:hover { background: #3b301f; border-color: #7d6237; }
+  .exclude-rev-btn.active { background: #c9913b; border-color: #c9913b; color: #1b1305; font-weight: 700; }
+  .exclude-btn { background: #2c1f1e; border-color: #5c3b38; color: #dda6a0; }
+  .exclude-btn:hover { background: #3d2a28; border-color: #8a5650; }
+  .exclude-btn.active { background: #c4574e; border-color: #c4574e; color: #fff; font-weight: 700; }
+  .audio-list.bucket-excluded .audio-row { opacity: .48; }
+
+  .sub-bar {
+    border-top: 1px solid #252b34;
+    padding: 9px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sub-chip { background: #231e30; border-color: #41355c; color: #cdb9f5; padding: 5px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px; }
+  .sub-chip.active { background: #5a4285; border-color: #9c7cd9; color: #f6efff; font-weight: 600; }
+  .sub-del { color: #b5a3db; font-size: 13px; line-height: 1; padding: 0 2px; border-radius: 4px; }
+  .sub-del:hover { color: #fff; background: rgba(255,255,255,.16); }
+
+  /* Main 3-column list */
+  main { padding: 18px 28px 48px; max-width: 1520px; margin: 0 auto; }
+  .tip-box {
+    background: #151e1d;
+    border: 1px solid #2b423b;
+    border-left: 3px solid #75dbb4;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 12.5px;
+    color: #b7ccc3;
+    line-height: 1.55;
+  }
+  .tip-box b { color: #e3f7ee; }
+  .tip-box.warn {
+    background: #231d14;
+    border-color: #5e4824;
+    border-left-color: #e2be7d;
+    color: #e6cfa4;
+  }
+
+  .column-headings {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr) 195px;
+    gap: 22px;
+    padding: 0 18px 10px;
+    color: #6d7889;
+    font-size: 11px;
+    letter-spacing: .5px;
+  }
+  .column-headings span:last-child { text-align: right; }
+
+  .audio-list { display: flex; flex-direction: column; gap: 10px; }
+  .audio-row {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr) 195px;
+    gap: 22px;
+    padding: 15px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    transition: border-color .15s, background .15s;
+    align-items: center;
+  }
+  .audio-row:hover { border-color: #3a424f; }
+  .audio-row.playing {
+    border-color: #507b69;
+    box-shadow: inset 3px 0 #75d5b0;
+    background: #19211f;
+  }
+  .audio-row.picked {
+    border-color: #467865;
+    box-shadow: inset 3px 0 #75dbb4;
+    background: #17201e;
+  }
+  .audio-row.picked-sub {
+    border-color: #684f96;
+    box-shadow: inset 3px 0 #a887e8;
+    background: #1d1a26;
+  }
+  .audio-row.picked-neg {
+    border-color: #7d4843;
+    box-shadow: inset 3px 0 #d96b62;
+    background: #211819;
+  }
+
+  .clip-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .clip-heading { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+  .clip-number {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: #5d697a;
+    padding-top: 2px;
+    min-width: 22px;
+  }
+  .clip-title-wrap { min-width: 0; flex: 1; }
+  .clip-name {
+    font-size: 12.5px;
+    line-height: 1.4;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: 550;
+    color: #e4e9f0;
+  }
+  .clip-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    color: #7e8d9e;
+    font-size: 10.5px;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stratum {
+    font-size: 10px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .st-medium_band { background: #1c362e; color: #84e0bc; border: 1px solid #2e594a; }
+  .st-strong_band { background: #36281b; color: #ebb678; border: 1px solid #5e4429; }
+  .st-diverse_fps { background: #2c2240; color: #d3bdfc; border: 1px solid #4e3b73; }
+  .st-neutral_median { background: #1e2a38; color: #9ec0e8; border: 1px solid #324861; }
+  .st-mild_band { background: #242933; color: #9ca7b8; border: 1px solid #394150; }
+  .clip-info audio { width: 100%; height: 32px; opacity: .9; }
+
+  .clip-editor { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .lab-box {
+    background: #12161b;
+    border: 1px solid #252b34;
+    border-radius: 8px;
+    padding: 10px 13px;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #e5eaf1;
+    overflow-wrap: anywhere;
+    cursor: text;
+    transition: border-color .14s, background .14s;
+  }
+  .lab-box:hover { border-color: #3f4e5d; background: #141920; }
+  .audio-row.playing .lab-box { background: #121a18; border-color: #2f473e; }
+  .audio-row.text-edited .lab-box { border-color: #4f8570; }
+  .lab-textarea {
+    display: block;
+    width: 100%;
+    min-height: 54px;
+    resize: vertical;
+    background: #0e1217;
+    border: 1px solid #659c8a;
+    box-shadow: 0 0 0 2px #7ee5bf18;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #f0f4fa;
+    outline: none;
+  }
+  .lab-edit-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 7px;
+    font-size: 11px;
+    color: #7d8b9e;
+  }
+  .edit-badge {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #1f3930;
+    color: #8ee5c3;
+    border: 1px solid #356353;
+    white-space: nowrap;
+  }
+  .revert-btn {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    background: transparent;
+    border-color: #3a4452;
+    color: #96a4b8;
+  }
+  .revert-btn:hover { color: #e2e8f0; border-color: #5b697d; }
+  mark {
+    background: #22352e;
+    color: #8ee5c3;
+    border: 1px solid #345447;
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 12px;
+    margin-right: 3px;
+  }
+  .desc-line { font-size: 12px; color: #8c98a8; line-height: 1.5; }
+  .anchor-note-wrap { margin-top: 2px; }
+  .anchor-note {
+    width: 100%;
+    background: #10141a;
+    border: 1px solid #354152;
+    color: #e6edf7;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 7px;
+  }
+  .audio-row.picked-neg .anchor-note { border-color: #6e423e; background: #1a1213; }
+  .audio-row.picked .anchor-note { border-color: #35594c; }
+  .audio-row.picked-sub .anchor-note { border-color: #554278; }
+
+  .clip-review {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    justify-content: center;
+  }
+  .pick-btn { width: 100%; text-align: center; padding: 8px 10px; font-size: 12px; }
+  .pick-btn.green { background: #1d2a26; border-color: #314b42; color: #9fd4be; }
+  .pick-btn.green:hover { background: #263a34; border-color: #4f7a6a; }
+  .pick-btn.green.active { background: #75dbb4; border-color: #75dbb4; color: #11251e; font-weight: 700; }
+  .pick-btn.amber { background: #2b2419; border-color: #4f3f26; color: #e2be7d; }
+  .pick-btn.amber:hover { background: #3b301f; border-color: #785f36; }
+  .pick-btn.amber.active { background: #d9a047; border-color: #d9a047; color: #1d1406; font-weight: 700; }
+  .pick-btn.purple { background: #241e33; border-color: #443761; color: #cbb6f5; }
+  .pick-btn.purple:hover { background: #312747; border-color: #6b5499; }
+  .pick-btn.purple.active { background: #9b7ce0; border-color: #9b7ce0; color: #170e29; font-weight: 700; }
+  .pick-btn.red { background: #2c1f1e; border-color: #5c3b38; color: #dda6a0; }
+  .pick-btn.red:hover { background: #3d2a28; border-color: #8a5650; }
+  .pick-btn.red.active { background: #c4574e; border-color: #c4574e; color: #fff; font-weight: 700; }
+  .sub-btn-grid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .sub-btn-grid .pick-btn { width: auto; flex: 1 1 100%; padding: 6px 9px; font-size: 11.5px; }
+
+  #toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #2e453b;
+    border: 1px solid #537060;
+    border-radius: 9px;
+    color: #deefe5;
+    padding: 11px 18px;
+    font-size: 12px;
+    z-index: 30;
+    box-shadow: 0 8px 30px #0006;
+    max-width: 90vw;
+  }
+  [hidden] { display: none !important; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #101216; }
+  ::-webkit-scrollbar-thumb { background: #353c46; border: 2px solid #101216; border-radius: 8px; }
+
+  /* Floating left quick-tag palette (fixed, zero impact on main layout) */
+  .vocab-dock {
+    position: fixed;
+    left: 10px;
+    top: 160px;
+    bottom: 16px;
+    width: 174px;
+    z-index: 25;
+    background: #14171df0;
+    backdrop-filter: blur(8px);
+    border: 1px solid #2b323d;
+    border-radius: 10px;
+    box-shadow: 0 10px 28px #0007;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .vocab-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid #232933;
+    background: #181c24;
+    flex-shrink: 0;
+  }
+  .vocab-head strong { font-size: 11.5px; color: #dbe4ef; font-weight: 600; }
+  .vocab-head-btns { display: flex; align-items: center; gap: 4px; }
+  .vocab-head button { padding: 2px 6px; font-size: 10.5px; border-radius: 5px; }
+  .vocab-lang-btn { background: #1d2c28; border-color: #345448; color: #8ee5c3; font-weight: 600; }
+  .vocab-sub { padding: 5px 10px; font-size: 10px; color: #758496; border-bottom: 1px solid #1e232c; flex-shrink: 0; }
+  .vocab-body { overflow-y: auto; padding: 8px 8px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .vocab-sec-title { font-size: 10px; color: #7d8b9e; font-weight: 600; margin-bottom: 4px; letter-spacing: .3px; }
+  .vocab-list { display: flex; flex-direction: column; gap: 3px; }
+  .vocab-item {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 7px;
+    font-size: 11px;
+    border-radius: 6px;
+    background: #191e26;
+    border: 1px solid #252c37;
+    color: #d7e1ec;
+  }
+  .vocab-item:hover { background: #22322d; border-color: #4d7b6a; color: #eefbf5; }
+  .vocab-item .v-sub { font-size: 10px; color: #78879a; flex-shrink: 0; }
+  .vocab-item.v-emo { border-left: 2px solid #5aa4d6; }
+  .vocab-item.v-dlv { border-left: 2px solid #75dbb4; }
+  .vocab-item.v-voc { border-left: 2px solid #a88be0; }
+  .vocab-item.v-cus { border-left: 2px solid #d4a65a; }
+  .vocab-ext summary { font-size: 10px; color: #7d8b9e; cursor: pointer; padding: 2px 0; user-select: none; }
+  .vocab-open-tab {
+    position: fixed;
+    left: 0;
+    top: 196px;
+    z-index: 25;
+    writing-mode: vertical-rl;
+    padding: 10px 6px;
+    font-size: 11.5px;
+    letter-spacing: 2px;
+    border-radius: 0 8px 8px 0;
+    background: #1a2221;
+    border: 1px solid #35544a;
+    border-left: none;
+    color: #8ee5c3;
+    box-shadow: 2px 6px 18px #0006;
+  }
+  .vocab-open-tab:hover { background: #23332f; border-color: #659c8a; }
+
+  @media (max-width: 1020px) {
+    .topbar, .queue-bar, main { padding-left: 16px; padding-right: 16px; }
+    .column-headings { display: none; }
+    .audio-row { grid-template-columns: 1fr; gap: 12px; }
+    .clip-review { flex-direction: row; flex-wrap: wrap; }
+    .pick-btn { width: auto; flex: 1 1 140px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">≈</span>
+    <div>
+      <h1>声音原型挑选工作台</h1>
+      <div class="brand-sub" id="sb-summary">加载中…</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="save-status-bar" id="save-msg">就绪</span>
+    <button class="primary" id="btn-finish" style="display:none;" onclick="finishAndClose()">✓ 完成并关闭</button>
+    <button id="btn-download" style="display:none;" onclick="downloadSelections()">导出 JSON</button>
+  </div>
+</header>
+
+<div class="queue-bar">
+  <div class="queue-overview">
+    <div class="queue-heading">
+      <h2><span id="cur-bucket-title">请选择标签桶</span><span class="count-badge" id="cur-bucket-count">0 条</span></h2>
+      <div class="progress-summary">
+        <span id="progress-text">0 桶已就绪</span>
+        <progress id="progress" value="0" max="1"></progress>
+      </div>
+    </div>
+    <div class="queue-tools">
+      <div class="filter-tabs" id="mode-tabs">
+        <button class="active" id="tab-audit" onmousedown="event.preventDefault()" onclick="setMode('audit')">同桶提纯 (2正+1负)</button>
+        <button id="tab-subsplit" onmousedown="event.preventDefault()" onclick="setMode('subsplit')">大桶二级细分</button>
+      </div>
+      <button class="exclude-rev-btn" id="btn-exclude-review" style="display:none;" onmousedown="event.preventDefault()" onclick="toggleExcludeBucket('review')">⚑ 整桶转 review</button>
+      <button class="exclude-btn" id="btn-exclude-drop" style="display:none;" onmousedown="event.preventDefault()" onclick="toggleExcludeBucket('drop')">✕ 整桶 drop</button>
+      <button class="queue-btn" id="btn-queue" onclick="toggleQueue()">▶ 连播本桶</button>
+      <label class="tool-label">倍速
+        <select id="speed" onchange="applySpeed()">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <details class="tag-overview" open>
+    <summary>标签桶总览 <span id="bucket-summary">0 桶</span><small>点击切换桶 · 绿标 ≥5% · 已挑满自动高亮</small></summary>
+    <div id="sb-list" class="project-tags" role="group" aria-label="标签桶切换"></div>
+  </details>
+
+  <div class="sub-bar" id="sub-bar" style="display:none;">
+    <span style="font-size:11.5px;color:#cdb9f5;font-weight:600;">细分目标子类：</span>
+    <div id="sub-chips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    <input type="text" id="inp-new-sub" placeholder="新增子类（支持中英文，如 鹅叫爆笑 / breathy laughter）" style="width:280px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addSublabel();}" />
+    <button class="sub-chip" onclick="addSublabel()">＋ 添加子类</button>
+  </div>
+</div>
+
+<main>
+  <div class="tip-box" id="tip-box"></div>
+  <div class="column-headings">
+    <span>音频与分层</span>
+    <span>转写与听感描述</span>
+    <span>原型归类</span>
+  </div>
+  <div id="content" class="audio-list"></div>
+</main>
+
+<aside id="vocab-dock" class="vocab-dock" aria-label="本批词表">
+  <div class="vocab-head">
+    <strong>本批词表</strong>
+    <div class="vocab-head-btns">
+      <button type="button" id="vocab-close" title="收起词表">«</button>
+    </div>
+  </div>
+  <div class="vocab-sub">编辑中点击直接插入 · 否则复制</div>
+  <div id="vocab-body" class="vocab-body"></div>
+</aside>
+<button type="button" id="vocab-open-tab" class="vocab-open-tab" hidden title="展开快捷词表">词表</button>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+let DATA = null;
+let SELECTIONS = {};
+let EXCLUDED = {}; // { tag: "review" | "drop" }
+let EDITED_TEXTS = {}; // { clip_id: new_text }
+let ORIG_TEXTS = {};   // { clip_id: original_text }
+let CUR_TAG = null;
+let CUR_MODE = "audit";
+let IS_STANDALONE = false;
+let SUBLABELS = {
+  laughing: ["laughing", "bursting out laughing", "breathy laughter", "dry laughter"],
+  chuckle: ["chuckle", "breathy laughter", "stifled laughter"],
+};
+let ACTIVE_SUB = "";
+let STORAGE_KEY = "prototype_picker_selections_v1";
+let QUEUE = [];
+let QUEUE_ACTIVE = false;
+let CURRENT_AUDIO = null;
+let HB_TIMER = null;
+let TOAST_TIMER = null;
+let NOTE_SAVE_TIMER = null;
+
+function escHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatLabText(text) {
+  return escHtml(text).replace(/\[([^\[\]\r\n]+)\]/g, "<mark>[$1]</mark>");
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(TOAST_TIMER);
+  TOAST_TIMER = setTimeout(() => { el.hidden = true; }, 2200);
+}
+
+function applySpeed() {
+  const rate = parseFloat(document.getElementById("speed").value) || 1;
+  document.querySelectorAll("audio").forEach(a => { a.playbackRate = rate; });
+}
+
+function stopQueue() {
+  QUEUE = [];
+  QUEUE_ACTIVE = false;
+  const btn = document.getElementById("btn-queue");
+  if (btn) {
+    btn.textContent = "▶ 连播本桶";
+    btn.classList.remove("playing");
+  }
+}
+
+function advanceQueue() {
+  if (!QUEUE.length) { stopQueue(); return; }
+  const cid = QUEUE.shift();
+  const row = document.getElementById(`card-${cid}`);
+  if (!row) { advanceQueue(); return; }
+  const a = row.querySelector("audio");
+  if (!a) { advanceQueue(); return; }
+  CURRENT_AUDIO = a;
+  a.playbackRate = parseFloat(document.getElementById("speed").value) || 1;
+  a.currentTime = 0;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  a.play().catch(stopQueue);
+}
+
+function toggleQueue() {
+  const b = getBucket(CUR_TAG);
+  if (!b || !b.candidates.length) return;
+  if (QUEUE_ACTIVE) {
+    stopQueue();
+    document.querySelectorAll("audio").forEach(a => a.pause());
+    return;
+  }
+  document.querySelectorAll("audio").forEach(a => a.pause());
+  QUEUE = b.candidates.map(c => c.id);
+  QUEUE_ACTIVE = true;
+  const btn = document.getElementById("btn-queue");
+  btn.textContent = "■ 停止连播";
+  btn.classList.add("playing");
+  advanceQueue();
+}
+
+document.addEventListener("play", (e) => {
+  if (e.target.tagName !== "AUDIO") return;
+  if (e.target !== CURRENT_AUDIO) stopQueue();
+  CURRENT_AUDIO = e.target;
+  CURRENT_AUDIO.playbackRate = parseFloat(document.getElementById("speed").value) || 1;
+  document.querySelectorAll("audio").forEach(a => { if (a !== CURRENT_AUDIO) a.pause(); });
+  CURRENT_AUDIO.closest(".audio-row")?.classList.add("playing");
+}, true);
+
+document.addEventListener("pause", (e) => {
+  if (e.target.tagName === "AUDIO") e.target.closest(".audio-row")?.classList.remove("playing");
+}, true);
+
+document.addEventListener("ended", (e) => {
+  if (e.target.tagName !== "AUDIO") return;
+  e.target.closest(".audio-row")?.classList.remove("playing");
+  if (CURRENT_AUDIO === e.target && QUEUE_ACTIVE) advanceQueue();
+}, true);
+
+function normalizeExcluded(raw) {
+  const out = {};
+  if (Array.isArray(raw)) {
+    for (const t of raw) if (t) out[String(t).toLowerCase()] = "review";
+  } else if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === "review" || v === "drop") out[k.toLowerCase()] = v;
+    }
+  }
+  return out;
+}
+
+const VOCAB_PAIRS = [
+  ["emotion", "happy", "开心"], ["emotion", "excited", "兴奋"], ["emotion", "surprised", "惊讶"],
+  ["emotion", "confused", "困惑"], ["emotion", "sad", "悲伤"], ["emotion", "angry", "愤怒"],
+  ["emotion", "annoyed", "不耐烦"], ["emotion", "nervous", "紧张"], ["emotion", "fearful", "害怕"],
+  ["emotion", "pleading", "恳求"], ["emotion", "amused", "好笑"], ["emotion", "teasing", "调侃"],
+  ["emotion", "agitated", "急躁"], ["emotion", "affectionate", "亲昵"],
+  ["delivery", "reading", "朗读"], ["delivery", "soft tone", "柔和"], ["delivery", "whispering", "耳语"],
+  ["delivery", "shouting", "喊叫"], ["delivery", "screaming", "尖叫"], ["delivery", "laughing tone", "笑腔"],
+  ["delivery", "crying voice", "哭腔"], ["delivery", "tired voice", "疲惫"], ["delivery", "mocking tone", "模仿嘲弄"],
+  ["delivery", "rapid speech", "急说"], ["delivery", "slow speech", "慢说"], ["delivery", "deadpan", "棒读"],
+  ["delivery", "breathy voice", "气声"],
+  ["vocalization", "chuckle", "轻笑"], ["vocalization", "laughing", "大笑"],
+  ["vocalization", "breaking into laughter", "破功笑"], ["vocalization", "sigh", "叹气"],
+  ["vocalization", "inhale", "深吸气"], ["vocalization", "hissing inhale", "嘶吸气"],
+  ["vocalization", "gasping", "倒吸凉气"], ["vocalization", "clearing throat", "清嗓"],
+  ["vocalization", "sobbing", "抽泣"], ["vocalization", "tsk", "咂舌"], ["vocalization", "yawn", "打哈欠"],
+];
+const VOCAB_DICT = new Map();
+for (const [group, en, zh] of VOCAB_PAIRS) {
+  VOCAB_DICT.set(en.toLowerCase(), { group, trans: zh });
+  VOCAB_DICT.set(zh, { group, trans: en });
+}
+
+function copyTextFallback(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).catch(() => {});
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = txt;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch {}
+  ta.remove();
+}
+
+function pickVocabTag(tag) {
+  const tok = `[${tag}]`;
+  copyTextFallback(tok);
+  const ta = document.querySelector(".lab-textarea");
+  if (ta) {
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + tok + ta.value.slice(end);
+    ta.focus();
+    ta.setSelectionRange(start + tok.length, start + tok.length);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    showToast(`已插入并复制 ${tok}`);
+  } else {
+    showToast(`已复制 ${tok}`);
+  }
+}
+
+function positionVocabDock() {
+  const dock = document.getElementById("vocab-dock");
+  const openTab = document.getElementById("vocab-open-tab");
+  const topbar = document.querySelector(".topbar");
+  const qbar = document.querySelector(".queue-bar");
+  const minTop = (topbar ? topbar.getBoundingClientRect().bottom : 60) + 10;
+  const qBottom = qbar ? qbar.getBoundingClientRect().bottom + 10 : minTop;
+  const top = Math.max(minTop, Math.round(qBottom));
+  if (dock) dock.style.top = top + "px";
+  if (openTab) openTab.style.top = (top + 16) + "px";
+}
+
+function renderVocabDock() {
+  const body = document.getElementById("vocab-body");
+  if (!body || !DATA) return;
+  const counts = new Map();
+  const addTag = (rawTag, weight = 1) => {
+    const tag = String(rawTag || "").trim();
+    if (!tag) return;
+    const key = /^[A-Za-z0-9 _-]+$/.test(tag) ? tag.toLowerCase() : tag;
+    const cur = counts.get(key);
+    if (cur) cur.count = Math.max(cur.count, weight);
+    else counts.set(key, { display: key, count: weight });
+  };
+  for (const b of DATA.buckets || []) {
+    if (b.kind !== "neutral" && b.tag) addTag(b.tag, b.total_count || 1);
+  }
+  for (const cid of Object.keys(ORIG_TEXTS)) {
+    const txt = getClipText(cid);
+    const matches = String(txt || "").match(/\[([^\[\]\r\n]+)\]/g) || [];
+    for (const raw of matches) addTag(raw.slice(1, -1), 1);
+  }
+  const buckets = { emotion: [], delivery: [], vocalization: [], custom: [] };
+  for (const [key, info] of counts.entries()) {
+    const meta = VOCAB_DICT.get(key);
+    if (meta) buckets[meta.group].push({ tag: info.display, trans: meta.trans, count: info.count });
+    else buckets.custom.push({ tag: info.display, trans: "", count: info.count });
+  }
+  const groupDefs = [
+    { key: "emotion", title: "情绪", cls: "v-emo" },
+    { key: "delivery", title: "语气", cls: "v-dlv" },
+    { key: "vocalization", title: "声音事件", cls: "v-voc" },
+    { key: "custom", title: "自定义", cls: "v-cus" },
+  ];
+  body.replaceChildren();
+  for (const g of groupDefs) {
+    const arr = buckets[g.key].sort((a, b) => b.count - a.count);
+    if (!arr.length) continue;
+    const sec = document.createElement("div");
+    sec.innerHTML = `<div class="vocab-sec-title">${escHtml(g.title)} (${arr.length})</div>`;
+    const list = document.createElement("div");
+    list.className = "vocab-list";
+    for (const item of arr) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "vocab-item " + g.cls;
+      b.title = `点击插入或复制 [${item.tag}]`;
+      b.innerHTML = `<span>${escHtml(item.tag)}</span>${item.trans ? `<span class="v-sub">${escHtml(item.trans)}</span>` : ""}`;
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => pickVocabTag(item.tag);
+      list.append(b);
+    }
+    sec.append(list);
+    body.append(sec);
+  }
+  if (!body.children.length) {
+    body.innerHTML = `<div style="font-size:11px;color:#758496;padding:6px 2px;">当前批次暂无标签</div>`;
+  }
+  positionVocabDock();
+}
+
+function initVocabDock() {
+  const dock = document.getElementById("vocab-dock");
+  const openTab = document.getElementById("vocab-open-tab");
+  const setCollapsed = (c) => {
+    dock.hidden = c;
+    openTab.hidden = !c;
+    try { localStorage.setItem("audio_vocab_collapsed", c ? "1" : "0"); } catch {}
+    positionVocabDock();
+  };
+  let initCollapsed = false;
+  try {
+    const saved = localStorage.getItem("audio_vocab_collapsed");
+    initCollapsed = saved !== null ? saved === "1" : window.innerWidth < 1320;
+  } catch {}
+  setCollapsed(initCollapsed);
+  document.getElementById("vocab-close").onmousedown = e => e.preventDefault();
+  document.getElementById("vocab-close").onclick = () => setCollapsed(true);
+  openTab.onmousedown = e => e.preventDefault();
+  openTab.onclick = () => setCollapsed(false);
+  window.addEventListener("scroll", positionVocabDock, { passive: true });
+  window.addEventListener("resize", positionVocabDock);
+  const qbar = document.querySelector(".queue-bar");
+  if (qbar && window.ResizeObserver) new ResizeObserver(positionVocabDock).observe(qbar);
+  positionVocabDock();
+}
+
+async function init() {
+  initVocabDock();
+  if (window.__STANDALONE_DATA__) {
+    IS_STANDALONE = true;
+    DATA = window.__STANDALONE_DATA__;
+    STORAGE_KEY = "proto_picker_" + (DATA.dataset_name || "standalone");
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (saved && saved.selections) {
+        SELECTIONS = saved.selections || {};
+        EXCLUDED = normalizeExcluded(saved.excluded_buckets);
+        EDITED_TEXTS = (saved.edited_texts && typeof saved.edited_texts === "object") ? saved.edited_texts : {};
+      } else {
+        SELECTIONS = saved || {};
+        EXCLUDED = {};
+        EDITED_TEXTS = {};
+      }
+    } catch { SELECTIONS = {}; EXCLUDED = {}; EDITED_TEXTS = {}; }
+    document.getElementById("btn-download").style.display = "inline-block";
+    document.getElementById("save-msg").textContent = "离线预览模式（由 Agent 启动服务时自动直写项目目录）";
+  } else {
+    const res = await fetch("/api/state");
+    const d = await res.json();
+    DATA = d.candidates;
+    SELECTIONS = d.selections || {};
+    EXCLUDED = normalizeExcluded(d.excluded_buckets);
+    EDITED_TEXTS = (d.edited_texts && typeof d.edited_texts === "object") ? d.edited_texts : {};
+    document.getElementById("btn-finish").style.display = "inline-block";
+    document.getElementById("save-msg").textContent = `✓ 自动保存 → ${d.output_dir}\\prototypes.json`;
+    startHeartbeat();
+  }
+
+  ORIG_TEXTS = {};
+  for (const b of DATA.buckets) {
+    for (const c of b.candidates) {
+      if (!(c.id in ORIG_TEXTS)) ORIG_TEXTS[c.id] = c.text || "";
+    }
+  }
+
+  for (const [btag, cmap] of Object.entries(SELECTIONS)) {
+    for (const sel of Object.values(cmap)) {
+      if (sel.role === "subsplit" && sel.sublabel) {
+        if (!SUBLABELS[btag]) SUBLABELS[btag] = [btag];
+        if (!SUBLABELS[btag].includes(sel.sublabel)) SUBLABELS[btag].push(sel.sublabel);
+      }
+    }
+  }
+  document.getElementById("sb-summary").textContent =
+    `全库 ${DATA.total_clips} 条 · 智能预筛 ${DATA.buckets.length} 桶 · 黄金时长窗 ${DATA.min_sec}–${DATA.max_sec}s`;
+  document.getElementById("bucket-summary").textContent = `${DATA.buckets.length} 桶`;
+  if (DATA.buckets.length) CUR_TAG = DATA.buckets[0].tag;
+  renderBuckets();
+  renderMain();
+  renderVocabDock();
+  positionVocabDock();
+}
+
+function getBucket(tag) { return DATA.buckets.find(b => b.tag === tag); }
+
+function countPicked(tag) {
+  const m = SELECTIONS[tag] || {};
+  let neutral = 0, med = 0, str = 0, neg = 0, sub = 0;
+  for (const s of Object.values(m)) {
+    if (s.role === "neutral") neutral++;
+    else if (s.role === "medium") med++;
+    else if (s.role === "strong") str++;
+    else if (s.role === "negative") neg++;
+    else if (s.role === "subsplit") sub++;
+  }
+  return { neutral, med, str, neg, sub, total: neutral + med + str + neg + sub };
+}
+
+function renderBuckets() {
+  const wrap = document.getElementById("sb-list");
+  wrap.innerHTML = "";
+  let readyBuckets = 0;
+  for (const b of DATA.buckets) {
+    const cnt = countPicked(b.tag);
+    const pct = (b.ratio * 100).toFixed(1);
+    const isDone = (b.kind === "neutral" && cnt.neutral >= 1) || (cnt.med + cnt.str >= 2) || (cnt.sub >= 2);
+    if (isDone) readyBuckets++;
+
+    let pill = "";
+    const pos = cnt.med + cnt.str;
+    const exclAction = EXCLUDED[b.tag] || "";
+    if (exclAction === "drop") {
+      pill = `<span class="pill excl">整桶 drop</span>`;
+    } else if (exclAction === "review") {
+      pill = `<span class="pill excl-rev">转 review</span>`;
+    } else if (b.kind === "neutral") {
+      pill = cnt.neutral >= 1 ? `<span class="pill done">基准 ${cnt.neutral} ✓</span>` : `<span class="pill warn">待选1</span>`;
+    } else if (cnt.sub > 0) {
+      pill = `<span class="pill sub">细分 ${cnt.sub}</span>`;
+    } else if (pos >= 2) {
+      pill = `<span class="pill done">${pos}正${cnt.neg ? " " + cnt.neg + "负" : ""} ✓</span>`;
+    } else if (pos > 0 || cnt.neg > 0) {
+      pill = `<span class="pill warn">${pos}/2正${cnt.neg ? " " + cnt.neg + "负" : ""}</span>`;
+    } else {
+      pill = b.ratio >= 0.05 ? `<span class="pill ok">${pct}%</span>` : `<span class="pill warn">${pct}%</span>`;
+    }
+
+    const btn = document.createElement("button");
+    btn.className = exclAction === "drop" ? "is-excluded" : exclAction === "review" ? "is-excluded-rev" : "";
+    btn.setAttribute("aria-pressed", b.tag === CUR_TAG ? "true" : "false");
+    btn.innerHTML = `<span>${escHtml(b.display_name)}</span><span style="color:#7d8c9a;font-size:10.5px;">${b.total_count}</span>${pill}`;
+    btn.onmousedown = e => e.preventDefault();
+    btn.onclick = () => {
+      commitActiveLabEdit(true);
+      stopQueue();
+      document.querySelectorAll("audio").forEach(a => a.pause());
+      CUR_TAG = b.tag;
+      if (b.kind === "neutral") CUR_MODE = "audit";
+      else if (cnt.sub > 0) CUR_MODE = "subsplit";
+      ACTIVE_SUB = (SUBLABELS[CUR_TAG] && SUBLABELS[CUR_TAG][0]) || CUR_TAG;
+      renderBuckets();
+      renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    wrap.appendChild(btn);
+  }
+  document.getElementById("progress-text").textContent = `${readyBuckets} / ${DATA.buckets.length} 桶已就绪`;
+  const prog = document.getElementById("progress");
+  prog.max = Math.max(1, DATA.buckets.length);
+  prog.value = readyBuckets;
+}
+
+function setMode(m) {
+  commitActiveLabEdit(true);
+  const b = getBucket(CUR_TAG);
+  if (b && b.kind === "neutral") m = "audit";
+  CUR_MODE = m;
+  if (CUR_MODE === "subsplit") {
+    if (!SUBLABELS[CUR_TAG]) SUBLABELS[CUR_TAG] = [CUR_TAG];
+    if (!ACTIVE_SUB || !SUBLABELS[CUR_TAG].includes(ACTIVE_SUB)) ACTIVE_SUB = SUBLABELS[CUR_TAG][0] || "";
+  }
+  renderMain();
+}
+
+function addSublabel() {
+  const inp = document.getElementById("inp-new-sub");
+  const raw = inp.value.trim().replace(/^\[+|\]+$/g, "").trim();
+  const val = /^[a-zA-Z0-9 _-]+$/.test(raw) ? raw.toLowerCase() : raw;
+  if (!val) return;
+  if (!SUBLABELS[CUR_TAG]) SUBLABELS[CUR_TAG] = [];
+  if (!SUBLABELS[CUR_TAG].includes(val)) SUBLABELS[CUR_TAG].push(val);
+  ACTIVE_SUB = val;
+  inp.value = "";
+  renderMain();
+}
+
+async function removeSublabel(sl, ev) {
+  if (ev) ev.stopPropagation();
+  if (!SUBLABELS[CUR_TAG]) return;
+  SUBLABELS[CUR_TAG] = SUBLABELS[CUR_TAG].filter(x => x !== sl);
+  const m = SELECTIONS[CUR_TAG] || {};
+  let changed = false;
+  for (const [cid, s] of Object.entries(m)) {
+    if (s.role === "subsplit" && s.sublabel === sl) {
+      delete m[cid];
+      changed = true;
+    }
+  }
+  if (ACTIVE_SUB === sl) ACTIVE_SUB = SUBLABELS[CUR_TAG][0] || "";
+  renderBuckets();
+  renderMain();
+  if (changed) await syncSave();
+}
+
+function renderSubBar() {
+  const bar = document.getElementById("sub-bar");
+  const b = getBucket(CUR_TAG);
+  if (!b || b.kind === "neutral" || CUR_MODE !== "subsplit") {
+    bar.style.display = "none";
+    return;
+  }
+  bar.style.display = "flex";
+  const list = SUBLABELS[CUR_TAG] || [CUR_TAG];
+  const m = SELECTIONS[CUR_TAG] || {};
+  const subCounts = {};
+  for (const s of Object.values(m)) {
+    if (s.role === "subsplit" && s.sublabel) subCounts[s.sublabel] = (subCounts[s.sublabel] || 0) + 1;
+  }
+  const wrap = document.getElementById("sub-chips");
+  wrap.innerHTML = "";
+  for (const sl of list) {
+    const btn = document.createElement("button");
+    btn.className = "sub-chip" + (ACTIVE_SUB === sl ? " active" : "");
+    btn.innerHTML = `<span>[${escHtml(sl)}] (${subCounts[sl] || 0}/2)</span><span class="sub-del" title="移除此子类">×</span>`;
+    btn.onmousedown = e => e.preventDefault();
+    btn.onclick = () => { commitActiveLabEdit(true); ACTIVE_SUB = sl; renderSubBar(); };
+    btn.querySelector(".sub-del").onclick = (ev) => removeSublabel(sl, ev);
+    wrap.appendChild(btn);
+  }
+}
+
+function buildPickButtonsHtml(b, c, sel, subList) {
+  const safeId = c.id.replace(/'/g, "\\'");
+  if (b.kind === "neutral") {
+    const act = sel && sel.role === "neutral" ? " active" : "";
+    return `<button class="pick-btn green${act}" onmousedown="event.preventDefault()" onclick="togglePick('${safeId}','neutral')">${act ? "✓ 已设普通说话基准" : "设为普通说话基准"}</button>`;
+  }
+  if (CUR_MODE === "audit") {
+    const aMed = sel && sel.role === "medium" ? " active" : "";
+    const aStr = sel && sel.role === "strong" ? " active" : "";
+    const aNeg = sel && sel.role === "negative" ? " active" : "";
+    return `
+      <button class="pick-btn green${aMed}" onmousedown="event.preventDefault()" onclick="togglePick('${safeId}','medium')">${aMed ? "✓ 正例 · 标准中度" : "正例 · 标准中度"}</button>
+      <button class="pick-btn amber${aStr}" onmousedown="event.preventDefault()" onclick="togglePick('${safeId}','strong')">${aStr ? "✓ 正例 · 清晰较强" : "正例 · 清晰较强"}</button>
+      <button class="pick-btn red${aNeg}" onmousedown="event.preventDefault()" onclick="togglePick('${safeId}','negative')">${aNeg ? "✓ 反例 · 非本桶" : "反例 · 非本桶"}</button>
+    `;
+  }
+  return `<div class="sub-btn-grid">` + subList.map(sl => {
+    const act = sel && sel.role === "subsplit" && sel.sublabel === sl ? " active" : "";
+    return `<button class="pick-btn purple${act}" onmousedown="event.preventDefault()" onclick="togglePick('${safeId}','subsplit','${sl.replace(/'/g, "\\'")}')">${act ? "✓ " : ""}[${escHtml(sl)}]</button>`;
+  }).join("") + `</div>`;
+}
+
+async function toggleExcludeBucket(action) {
+  commitActiveLabEdit(true);
+  const b = getBucket(CUR_TAG);
+  if (!b || b.kind === "neutral") return;
+  if (EXCLUDED[CUR_TAG] === action) {
+    delete EXCLUDED[CUR_TAG];
+    showToast(`已取消 [${CUR_TAG}] 的整桶处置`);
+  } else {
+    EXCLUDED[CUR_TAG] = action;
+    delete SELECTIONS[CUR_TAG];
+    showToast(action === "drop"
+      ? `已标记 [${CUR_TAG}] 为整桶 drop（将移出训练集）`
+      : `已标记 [${CUR_TAG}] 为整桶转 review（移入待复核队列）`);
+  }
+  renderBuckets();
+  renderMain();
+  await syncSave();
+}
+
+function buildNoteHtml(c, sel) {
+  if (!sel) return "";
+  const safeId = c.id.replace(/'/g, "\\'");
+  const ph = sel.role === "negative"
+    ? "备注反例原因（例：只是声音大不是嫌烦 / 带明显情绪不是平淡念稿）"
+    : sel.role === "neutral"
+    ? "可选备注（例：全程平稳自然，无情绪起伏）"
+    : "可选备注（例：前半句情绪最典型 / 哪段是目标声学特征）";
+  return `<div class="anchor-note-wrap"><input class="anchor-note" type="text" placeholder="${ph}" value="${escHtml(sel.note || "")}" oninput="onNoteInput('${safeId}', this.value)" /></div>`;
+}
+
+function onNoteInput(clipId, val) {
+  if (!SELECTIONS[CUR_TAG] || !SELECTIONS[CUR_TAG][clipId]) return;
+  SELECTIONS[CUR_TAG][clipId].note = val;
+  clearTimeout(NOTE_SAVE_TIMER);
+  NOTE_SAVE_TIMER = setTimeout(() => syncSave(), 300);
+}
+
+function getClipText(clipId) {
+  return (clipId in EDITED_TEXTS) ? EDITED_TEXTS[clipId] : (ORIG_TEXTS[clipId] || "");
+}
+
+function buildLabSlotHtml(clipId, editing = false) {
+  const safeId = clipId.replace(/'/g, "\\'");
+  const curText = getClipText(clipId);
+  const isMod = (clipId in EDITED_TEXTS) && curText.trim() !== (ORIG_TEXTS[clipId] || "").trim();
+  if (editing) {
+    return `
+      <textarea class="lab-textarea" id="lab-ed-${escHtml(clipId)}" aria-label="修改标注 ${escHtml(clipId)}"
+        oninput="onLabInput('${safeId}', this.value)"
+        onblur="finishLabEdit('${safeId}')"
+        onkeydown="onLabKey(event, '${safeId}')">${escHtml(curText)}</textarea>
+      <div class="lab-edit-bar"><span>回车或点击空白处完成编辑（自动保存）</span></div>
+    `;
+  }
+  const bar = isMod
+    ? `<div class="lab-edit-bar"><span class="edit-badge">已改标注</span><button class="revert-btn" onclick="revertLabText('${safeId}')">还原原标</button></div>`
+    : "";
+  return `<div class="lab-box" title="点击直接修改打标文本" onclick="startLabEdit('${safeId}')">${formatLabText(curText)}</div>${bar}`;
+}
+
+function startLabEdit(clipId) {
+  const card = document.getElementById(`card-${clipId}`);
+  const slot = card && card.querySelector(".lab-slot");
+  if (!slot) return;
+  slot.innerHTML = buildLabSlotHtml(clipId, true);
+  const ta = document.getElementById(`lab-ed-${clipId}`);
+  if (ta) {
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+}
+
+function onLabInput(clipId, val) {
+  const clean = val.replace(/\r?\n/g, " ");
+  const orig = ORIG_TEXTS[clipId] || "";
+  const isMod = clean.trim() !== orig.trim();
+  if (isMod) EDITED_TEXTS[clipId] = clean;
+  else delete EDITED_TEXTS[clipId];
+  const card = document.getElementById(`card-${clipId}`);
+  if (card) card.classList.toggle("text-edited", isMod);
+  clearTimeout(NOTE_SAVE_TIMER);
+  NOTE_SAVE_TIMER = setTimeout(() => syncSave(), 300);
+}
+
+function onLabKey(ev, clipId) {
+  if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Escape") {
+    ev.preventDefault();
+    finishLabEdit(clipId);
+  }
+}
+
+function commitActiveLabEdit(skipSave = false) {
+  const ta = document.querySelector(".lab-textarea");
+  if (!ta) return;
+  const clipId = ta.id.replace(/^lab-ed-/, "");
+  if (clipId) finishLabEdit(clipId, skipSave);
+}
+
+async function finishLabEdit(clipId, skipSave = false) {
+  const card = document.getElementById(`card-${clipId}`);
+  const slot = card && card.querySelector(".lab-slot");
+  if (!slot) return;
+  const ta = document.getElementById(`lab-ed-${clipId}`);
+  if (ta) {
+    const clean = ta.value.replace(/\r?\n/g, " ").trim();
+    const orig = (ORIG_TEXTS[clipId] || "").trim();
+    if (!clean || clean === orig) delete EDITED_TEXTS[clipId];
+    else EDITED_TEXTS[clipId] = clean;
+  }
+  const isMod = clipId in EDITED_TEXTS;
+  if (card) card.classList.toggle("text-edited", isMod);
+  slot.innerHTML = buildLabSlotHtml(clipId, false);
+  renderVocabDock();
+  clearTimeout(NOTE_SAVE_TIMER);
+  if (!skipSave) await syncSave();
+}
+
+async function revertLabText(clipId) {
+  delete EDITED_TEXTS[clipId];
+  const card = document.getElementById(`card-${clipId}`);
+  const slot = card && card.querySelector(".lab-slot");
+  if (card) card.classList.remove("text-edited");
+  if (slot) slot.innerHTML = buildLabSlotHtml(clipId, false);
+  await syncSave();
+}
+
+async function togglePick(clipId, role, sublabel = "") {
+  commitActiveLabEdit(true);
+  if (EXCLUDED[CUR_TAG]) {
+    delete EXCLUDED[CUR_TAG];
+  }
+  if (!SELECTIONS[CUR_TAG]) SELECTIONS[CUR_TAG] = {};
+  const cur = SELECTIONS[CUR_TAG][clipId];
+  if (cur && cur.role === role && (cur.sublabel || "") === sublabel) {
+    delete SELECTIONS[CUR_TAG][clipId];
+  } else {
+    SELECTIONS[CUR_TAG][clipId] = { role, sublabel, note: (cur && cur.note) || "" };
+  }
+  updateCardUI(clipId);
+  renderBuckets();
+  renderSubBar();
+  refreshTipWarn();
+  await syncSave();
+}
+
+function refreshTipWarn() {
+  const b = getBucket(CUR_TAG);
+  if (!b || b.kind === "neutral" || CUR_MODE !== "audit" || EXCLUDED[CUR_TAG]) return;
+  const tip = document.getElementById("tip-box");
+  if (!tip) return;
+  const cntCur = countPicked(CUR_TAG);
+  const n = cntCur.med + cntCur.str + cntCur.neg;
+  if (n > 5) {
+    tip.className = "tip-box warn";
+    tip.innerHTML = `💡 <b>当前桶已勾选 ${n} 条参考音</b>：发包时主 Agent 会自动按 <b>≤25s 参考预算</b> 优先挑不同备注原因的短反例附音频，其余反例备注会合并成文字排雷规则并自动缩减每包待审时长，无需手动删除。`;
+  } else {
+    tip.className = "tip-box";
+    tip.innerHTML = `<b>同桶提纯正反例挑法</b>：已从 ${b.pool_size} 条合格片段中按能量分层与声学多样性精选 ${b.candidates.length} 条。建议为 <b>[${escHtml(b.tag)}]</b> 选 <b>1 条「标准中度」+ 1 条「清晰较强」</b>；如果听到了明显平淡或错桶的“水货”，可点 <b>「反例 · 非本桶」</b>（最多建议 1–2 条代表性反例）并写备注。想顺手改单条错标直接点文字框行内编辑，不占参考名额。`;
+  }
+}
+
+function updateCardUI(clipId) {
+  const b = getBucket(CUR_TAG);
+  if (!b) return;
+  const c = b.candidates.find(x => x.id === clipId);
+  const card = document.getElementById(`card-${clipId}`);
+  if (!c || !card) return;
+  const sel = (SELECTIONS[CUR_TAG] || {})[clipId];
+  const subList = SUBLABELS[CUR_TAG] || [CUR_TAG];
+  card.classList.remove("picked", "picked-sub", "picked-neg");
+  if (sel) {
+    card.classList.add(sel.role === "subsplit" ? "picked-sub" : sel.role === "negative" ? "picked-neg" : "picked");
+  }
+  const reviewCol = card.querySelector(".clip-review");
+  if (reviewCol) reviewCol.innerHTML = buildPickButtonsHtml(b, c, sel, subList);
+  const noteSlot = card.querySelector(".note-slot");
+  if (noteSlot) noteSlot.innerHTML = buildNoteHtml(c, sel);
+}
+
+async function syncSave() {
+  const msg = document.getElementById("save-msg");
+  const exclCountLocal = Object.keys(EXCLUDED).length;
+  const editCountLocal = Object.keys(EDITED_TEXTS).length;
+  if (IS_STANDALONE) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        selections: SELECTIONS,
+        excluded_buckets: EXCLUDED,
+        edited_texts: EDITED_TEXTS,
+      }));
+    } catch {}
+    let total = 0;
+    for (const m of Object.values(SELECTIONS)) total += Object.keys(m).length;
+    msg.textContent = `离线暂存 ${total} 条 · 排除 ${exclCountLocal} 桶${editCountLocal ? ` · 改标 ${editCountLocal} 条` : ""}`;
+    return;
+  }
+  msg.textContent = "正在自动保存…";
+  try {
+    const res = await fetch("/api/selections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selections: SELECTIONS, excluded_buckets: EXCLUDED, edited_texts: EDITED_TEXTS }),
+    });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || "failed");
+    const negCount = Object.values(d.audit_negative_buckets || {}).reduce((a, b) => a + b, 0);
+    const exclCount = Object.keys(d.excluded_buckets || {}).length;
+    const edCount = d.edited_labs_count || 0;
+    msg.textContent = `✓ 已实时保存（普通基准 ${d.neutral} · 反例 ${negCount} · 提纯 ${Object.keys(d.audit_buckets).length} 桶 · 排除 ${exclCount} 桶${edCount ? ` · 改标 ${edCount} 条` : ""}）`;
+  } catch (e) {
+    msg.textContent = "保存失败: " + e.message;
+  }
+}
+
+function downloadSelections() {
+  const payload = {
+    schema_version: 1,
+    dataset_name: DATA.dataset_name || "",
+    selections: SELECTIONS,
+    excluded_buckets: EXCLUDED,
+    edited_texts: EDITED_TEXTS,
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "prototype_selections.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast("已导出 prototype_selections.json");
+}
+
+function startHeartbeat() {
+  if (HB_TIMER) clearInterval(HB_TIMER);
+  HB_TIMER = setInterval(() => fetch("/api/heartbeat", { method: "POST" }).catch(() => {}), 3000);
+  window.addEventListener("pagehide", () => {
+    if (navigator.sendBeacon) navigator.sendBeacon("/api/bye");
+  });
+}
+
+async function finishAndClose() {
+  stopQueue();
+  document.querySelectorAll("audio").forEach(a => a.pause());
+  const msg = document.getElementById("save-msg");
+  const btn = document.getElementById("btn-finish");
+  msg.textContent = "正在保存并关闭服务…";
+  try {
+    const res = await fetch("/api/shutdown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selections: SELECTIONS, excluded_buckets: EXCLUDED, edited_texts: EDITED_TEXTS }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) {
+      throw new Error(d.error || `HTTP ${res.status}`);
+    }
+    if (HB_TIMER) { clearInterval(HB_TIMER); HB_TIMER = null; }
+    msg.textContent = `✓ 已保存至 ${d.prototypes_path}，服务已关闭`;
+    btn.disabled = true;
+    btn.textContent = "✓ 已完成";
+    showToast("已保存至固定目录并关闭本地服务，现在可直接关闭标签页");
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "重试保存并关闭";
+    msg.textContent = `保存失败：${e.message}（服务保持运行，请重试或导出 JSON 备份）`;
+    showToast("保存失败，未关闭服务，请重试或导出 JSON 备份");
+  }
+}
+
+function renderMain() {
+  const b = getBucket(CUR_TAG);
+  if (!b) return;
+  document.getElementById("cur-bucket-title").textContent = b.display_name;
+  document.getElementById("cur-bucket-count").textContent =
+    `全库 ${b.total_count} (${(b.ratio * 100).toFixed(1)}%) → 精选 ${b.candidates.length} 条`;
+
+  document.getElementById("tab-audit").className = CUR_MODE === "audit" ? "active" : "";
+  const subTab = document.getElementById("tab-subsplit");
+  subTab.className = CUR_MODE === "subsplit" ? "sub-active" : "";
+  subTab.style.display = b.kind === "neutral" ? "none" : "inline-block";
+
+  const exclAction = EXCLUDED[CUR_TAG] || "";
+  const revBtn = document.getElementById("btn-exclude-review");
+  const dropBtn = document.getElementById("btn-exclude-drop");
+  revBtn.style.display = b.kind === "neutral" ? "none" : "inline-block";
+  dropBtn.style.display = b.kind === "neutral" ? "none" : "inline-block";
+  revBtn.className = "exclude-rev-btn" + (exclAction === "review" ? " active" : "");
+  revBtn.textContent = exclAction === "review" ? "✓ 已转 review（点击取消）" : "⚑ 整桶转 review";
+  dropBtn.className = "exclude-btn" + (exclAction === "drop" ? " active" : "");
+  dropBtn.textContent = exclAction === "drop" ? "✓ 已整桶 drop（点击取消）" : "✕ 整桶 drop";
+  renderSubBar();
+
+  const tip = document.getElementById("tip-box");
+  const cntCur = countPicked(CUR_TAG);
+  const bucketRefCount = cntCur.med + cntCur.str + cntCur.neg;
+  tip.className = "tip-box";
+  if (exclAction === "review") {
+    tip.innerHTML = `<b>已标记整桶转 review [${escHtml(b.tag)}]</b>：本桶全部 ${b.total_count} 条切片将统一标为 <b>review（待复核）</b>，移出当前训练集、不会悄悄并入普通说话。`;
+  } else if (exclAction === "drop") {
+    tip.innerHTML = `<b>已标记整桶 drop [${escHtml(b.tag)}]</b>：本桶全部 ${b.total_count} 条切片将统一标为 <b>drop</b> 直接剔除出训练集，不再送去提纯。`;
+  } else if (b.kind === "neutral") {
+    tip.innerHTML = "<b>普通说话基准挑法</b>：请从下面选 <b>1 条最平稳自然、没有情绪起伏的普通说话</b>。它作为所有情绪桶共用的“无情绪对照基准”（即情绪桶的负例下限），用来防止提纯时把普通平淡句留进情绪桶。";
+  } else if (CUR_MODE === "audit") {
+    if (bucketRefCount > 5) {
+      tip.className = "tip-box warn";
+      tip.innerHTML = `💡 <b>当前桶已勾选 ${bucketRefCount} 条参考音</b>：发包时主 Agent 会自动按 <b>≤25s 参考预算</b> 优先挑不同备注原因的短反例附音频，其余反例备注会合并成文字排雷规则并自动缩减每包待审时长，无需手动删除。`;
+    } else {
+      tip.innerHTML = `<b>同桶提纯正反例挑法</b>：已从 ${b.pool_size} 条合格片段中按能量分层与声学多样性精选 ${b.candidates.length} 条。建议为 <b>[${escHtml(b.tag)}]</b> 选 <b>1 条「标准中度」+ 1 条「清晰较强」</b>；如果听到了明显平淡或错桶的“水货”，可点 <b>「反例 · 非本桶」</b>（最多建议 1–2 条代表性反例）并写备注。想顺手改单条错标直接点文字框行内编辑，不占参考名额。`;
+    }
+  } else {
+    tip.innerHTML = `<b>大桶二级细分</b>：支持自定义<b>中文或英文</b>子类名（如 <code>鹅叫爆笑</code> / <code>气笑</code> / <code>breathy laughter</code>），不想要的预设点芯片上的 <code>×</code> 可直接删掉；为每种目标子类各选 <b>2 条</b>最典型原型即可。`;
+  }
+
+  const content = document.getElementById("content");
+  content.className = "audio-list" + (exclAction ? " bucket-excluded" : "");
+  content.innerHTML = "";
+  const selMap = SELECTIONS[CUR_TAG] || {};
+  const subList = SUBLABELS[CUR_TAG] || [CUR_TAG];
+
+  b.candidates.forEach((c, idx) => {
+    const sel = selMap[c.id];
+    const curText = getClipText(c.id);
+    const isEdited = (c.id in EDITED_TEXTS) && curText.trim() !== (ORIG_TEXTS[c.id] || "").trim();
+    const row = document.createElement("div");
+    let cls = "audio-row";
+    if (sel) cls += (sel.role === "subsplit" ? " picked-sub" : sel.role === "negative" ? " picked-neg" : " picked");
+    if (isEdited) cls += " text-edited";
+    row.className = cls;
+    row.id = `card-${c.id}`;
+
+    const audioSrc = c.audio_url ? c.audio_url : `/audio/${encodeURIComponent(c.id)}`;
+    const descHtml = c.description ? `<div class="desc-line">听感：${escHtml(c.description)}</div>` : "";
+    const pickBtns = buildPickButtonsHtml(b, c, sel, subList);
+
+    row.innerHTML = `
+      <div class="clip-info">
+        <div class="clip-heading">
+          <span class="clip-number">${String(idx + 1).padStart(2, "0")}</span>
+          <div class="clip-title-wrap">
+            <p class="clip-name">${escHtml(c.id)}</p>
+            <div class="clip-meta">
+              <span class="stratum st-${escHtml(c.stratum_code)}">${escHtml(c.stratum)}</span>
+              <span>${c.seconds}s</span>
+              <span>${escHtml(c.rank_note)}</span>
+            </div>
+          </div>
+        </div>
+        <audio controls preload="none" src="${audioSrc}"></audio>
+      </div>
+      <div class="clip-editor">
+        <div class="lab-slot">${buildLabSlotHtml(c.id, false)}</div>
+        ${descHtml}
+        <div class="note-slot">${buildNoteHtml(c, sel)}</div>
+      </div>
+      <div class="clip-review">${pickBtns}</div>
+    `;
+    content.appendChild(row);
+  });
+  applySpeed();
+}
+
+window.setMode = setMode;
+window.addSublabel = addSublabel;
+window.removeSublabel = removeSublabel;
+window.togglePick = togglePick;
+window.onNoteInput = onNoteInput;
+window.startLabEdit = startLabEdit;
+window.onLabInput = onLabInput;
+window.onLabKey = onLabKey;
+window.finishLabEdit = finishLabEdit;
+window.revertLabText = revertLabText;
+window.toggleExcludeBucket = toggleExcludeBucket;
+window.toggleQueue = toggleQueue;
+window.downloadSelections = downloadSelections;
+window.finishAndClose = finishAndClose;
+window.applySpeed = applySpeed;
+
+init();
+</script>
+</body>
+</html>

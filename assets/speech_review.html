@@ -1,0 +1,1425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>语音人工复核 · Speech Review</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-synthesis: none;
+    color: #e2e6ec;
+    background: #101216;
+    --panel: #181b21;
+    --border: #2b3039;
+    --muted: #8c95a3;
+    --accent: #7ee5bf;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 220px; }
+  body { margin: 0; background: #101216; color: #e2e6ec; font-size: 13px; }
+  button, input, textarea, select { font: inherit; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #22262e;
+    color: #c9d0dc;
+    padding: 7px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  button:hover { background: #2c323c; border-color: #47515e; }
+  button:disabled { opacity: .38; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .primary { background: #75dbb4; border-color: #75dbb4; color: #11251e; font-weight: 600; }
+  .primary:hover { background: #95eacc; border-color: #95eacc; }
+  input, textarea, select {
+    color: #dbe2ec;
+    background: #12151a;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    outline: none;
+    font-size: 12px;
+  }
+  input:focus, textarea:focus, select:focus { border-color: #659c8a; box-shadow: 0 0 0 2px #7ee5bf14; }
+  input::placeholder { color: #647080; }
+
+  /* Topbar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: #14171c;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; flex-shrink: 0; }
+  .brand-icon {
+    display: grid;
+    place-items: center;
+    background: #243b33;
+    color: #85e4c0;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 24px;
+    line-height: 1;
+  }
+  h1 { font-size: 17px; font-weight: 650; letter-spacing: -.3px; margin: 0; }
+  .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .save-msg { font-size: 11.5px; color: #8cbba5; }
+
+  /* Sticky queue bar */
+  .queue-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #16191ff5;
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid #343b46;
+    box-shadow: 0 6px 20px #0003;
+    padding: 0 28px;
+  }
+  .queue-overview {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    min-height: 58px;
+    padding: 10px 0;
+  }
+  .queue-heading { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .count-badge {
+    font-size: 11px;
+    color: #b4bdca;
+    background: #262b34;
+    border: 1px solid #313844;
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-weight: 500;
+  }
+  .progress-summary { font-size: 10.5px; color: #a0aab8; min-width: 110px; }
+  .progress-summary span { display: block; margin-bottom: 5px; }
+  progress {
+    display: block;
+    width: 120px;
+    height: 3px;
+    appearance: none;
+    border: 0;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  progress::-webkit-progress-bar { background: #303743; }
+  progress::-webkit-progress-value { background: #75cba8; }
+  progress::-moz-progress-bar { background: #75cba8; }
+
+  .queue-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .filter-tabs {
+    display: flex;
+    gap: 2px;
+    background: #11141a;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .filter-tabs button { border: 0; background: transparent; color: #8995a6; padding: 5px 10px; font-size: 12px; }
+  .filter-tabs button.active { background: #2c333b; color: #d4f3e5; font-weight: 600; }
+  #query { width: 195px; }
+  .queue-btn { background: #23332c; border-color: #3d554b; color: #a6cbbb; }
+  .queue-btn:hover { background: #2e453b; border-color: #5a7f6f; }
+  .queue-btn.playing { background: #49312c; border-color: #8a5649; color: #f1c7b9; }
+  .tool-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+  .tool-label select { padding: 5px 7px; font-size: 11px; }
+  .pagination { display: flex; align-items: center; gap: 7px; }
+  .pagination button { font-size: 16px; padding: 2px 9px; background: transparent; }
+  .pagination span { font-size: 11.5px; color: #98a4b5; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* Collapsible tag classification bar */
+  .tag-overview { border-top: 1px solid #252b34; padding: 9px 0 11px; color: #94a6a0; }
+  .tag-overview summary { cursor: pointer; font-size: 12px; user-select: none; }
+  .tag-overview summary > span { color: #c5d8cf; margin-left: 7px; }
+  .tag-overview summary > small { color: #71857b; font-size: 10.5px; margin-left: 12px; }
+  .project-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 9px;
+    max-height: 118px;
+    overflow: auto;
+    padding: 2px 2px 4px;
+  }
+  .project-tags button {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    color: #9bbaad;
+    background: #1d2524;
+    border-color: #2c3839;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .project-tags button:hover { background: #273532; border-color: #4c6860; }
+  .project-tags button[aria-pressed="true"] {
+    color: #e6fbf2;
+    border-color: #7ee5bf;
+    background: #2c473c;
+    font-weight: 600;
+  }
+  .pill { font-size: 10px; padding: 1px 6px; border-radius: 999px; font-weight: 600; }
+  .pill.ok { background: #1c3a30; color: #84e0bc; border: 1px solid #2e5e4d; }
+  .pill.warn { background: #332a1b; color: #e2be7d; border: 1px solid #594728; }
+  .keep-cnt { color: #b7c6d4; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .rev-cnt {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #352915;
+    color: #f0cb82;
+    border: 1px solid #634c24;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Main 3-column list matching prototype picker */
+  main { padding: 18px 28px 48px; max-width: 1520px; margin: 0 auto; }
+  .column-headings {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr) 175px;
+    gap: 22px;
+    padding: 0 18px 10px;
+    color: #6d7889;
+    font-size: 11px;
+    letter-spacing: .5px;
+  }
+  .column-headings span:last-child { text-align: right; }
+  .audio-list { display: flex; flex-direction: column; gap: 10px; }
+  article.audio-row {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr) 175px;
+    gap: 22px;
+    padding: 15px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    align-items: center;
+    transition: border-color .15s, background .15s;
+  }
+  article.audio-row:hover { border-color: #3a424f; }
+  article.audio-row.playing {
+    border-color: #507b69;
+    box-shadow: inset 3px 0 #75d5b0;
+    background: #19211f;
+  }
+  article.audio-row.modified {
+    border-color: #467865;
+    box-shadow: inset 3px 0 #75dbb4;
+  }
+  article.audio-row.st-drop {
+    border-color: #6b3b36;
+    box-shadow: inset 3px 0 #c4574e;
+    background: #1c1617;
+  }
+  article.audio-row.st-review {
+    border-color: #5c4928;
+    box-shadow: inset 3px 0 #d9a047;
+  }
+
+  .clip-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .clip-heading { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+  .clip-number {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: #5d697a;
+    padding-top: 2px;
+    min-width: 22px;
+  }
+  .clip-title-wrap { min-width: 0; flex: 1; }
+  .clip-name {
+    font-size: 12.5px;
+    line-height: 1.4;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: 550;
+    color: #e4e9f0;
+  }
+  .clip-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    color: #7e8d9e;
+    font-size: 10.5px;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .clip-info audio { width: 100%; height: 32px; opacity: .9; }
+
+  /* Single clean click-to-edit lab box (identical to prototype picker) */
+  .clip-editor { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .lab-box {
+    background: #12161b;
+    border: 1px solid #252b34;
+    border-radius: 8px;
+    padding: 10px 13px;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #e5eaf1;
+    overflow-wrap: anywhere;
+    cursor: text;
+    transition: border-color .14s, background .14s;
+  }
+  .lab-box:hover { border-color: #3f4e5d; background: #141920; }
+  article.audio-row.playing .lab-box { background: #121a18; border-color: #2f473e; }
+  article.audio-row.text-edited .lab-box { border-color: #4f8570; }
+  .lab-textarea {
+    display: block;
+    width: 100%;
+    min-height: 54px;
+    resize: vertical;
+    background: #0e1217;
+    border: 1px solid #659c8a;
+    box-shadow: 0 0 0 2px #7ee5bf18;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #f0f4fa;
+    outline: none;
+  }
+  .lab-edit-bar { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 11px; color: #7d8b9e; }
+  .edit-badge {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #1f3930;
+    color: #8ee5c3;
+    border: 1px solid #356353;
+    white-space: nowrap;
+  }
+  .revert-btn {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    background: transparent;
+    border-color: #3a4452;
+    color: #96a4b8;
+  }
+  .revert-btn:hover { color: #e2e8f0; border-color: #5b697d; }
+  mark {
+    background: #22352e;
+    color: #8ee5c3;
+    border: 1px solid #345447;
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 12px;
+    margin-right: 3px;
+  }
+  .desc-line { font-size: 12px; color: #8c98a8; line-height: 1.5; }
+  .ai-note-line { font-size: 11.5px; color: #cbb282; line-height: 1.45; }
+  .unreviewed-badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #332714;
+    color: #e6c382;
+    border: 1px solid #6b5228;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .conflict-box {
+    background: #2b1e16;
+    border: 1px solid #8c5a32;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    color: #f0d2b0;
+    line-height: 1.5;
+  }
+  .conflict-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .conflict-actions button { padding: 3px 8px; font-size: 11px; }
+  .note-input {
+    width: 100%;
+    background: #10141a;
+    border: 1px solid #354152;
+    color: #e6edf7;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    border-radius: 7px;
+  }
+  .note-input:focus { border-color: #659c8a; outline: none; }
+  .add-note-btn {
+    align-self: flex-start;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    background: transparent;
+    border-color: #2f3845;
+    color: #7d8b9e;
+  }
+  .add-note-btn:hover { color: #d6e1ee; border-color: #4f5e73; }
+
+  .clip-review { display: flex; flex-direction: column; gap: 7px; align-items: stretch; justify-content: center; }
+  .clip-review select { width: 100%; font-weight: 600; }
+  select.keep { color: #84e0bc; border-color: #35594c; }
+  select.drop { color: #e29f8b; border-color: #64443f; }
+  select.review { color: #e2be7d; border-color: #594728; }
+  select.singing { color: #cdb9f5; border-color: #4b3a6e; }
+  .quick-row { display: flex; gap: 6px; }
+  .quick-row button { flex: 1; padding: 7px 6px; font-size: 11.5px; }
+  .btn-keep { background: #1d2a26; border-color: #314b42; color: #9fd4be; }
+  .btn-keep:hover { background: #263a34; border-color: #4f7a6a; }
+  .btn-keep.on { background: #75dbb4; border-color: #75dbb4; color: #11251e; font-weight: 700; }
+  .btn-drop { background: #2c1f1e; border-color: #5c3b38; color: #dda6a0; }
+  .btn-drop:hover { background: #3d2a28; border-color: #8a5650; }
+  .btn-drop.on { background: #c4574e; border-color: #c4574e; color: #fff; font-weight: 700; }
+
+  .bottom-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 20px;
+    font-size: 11.5px;
+    color: #7a879b;
+  }
+  .bottom-pagination > div { display: flex; align-items: center; gap: 12px; }
+  #toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #2e453b;
+    border: 1px solid #537060;
+    border-radius: 9px;
+    color: #deefe5;
+    padding: 11px 18px;
+    font-size: 12px;
+    z-index: 30;
+    box-shadow: 0 8px 30px #0006;
+    max-width: 90vw;
+  }
+  [hidden] { display: none !important; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #101216; }
+  ::-webkit-scrollbar-thumb { background: #353c46; border: 2px solid #101216; border-radius: 8px; }
+
+  /* Floating left quick-tag palette (fixed, zero impact on main layout) */
+  .vocab-dock {
+    position: fixed;
+    left: 10px;
+    top: 160px;
+    bottom: 16px;
+    width: 174px;
+    z-index: 25;
+    background: #14171df0;
+    backdrop-filter: blur(8px);
+    border: 1px solid #2b323d;
+    border-radius: 10px;
+    box-shadow: 0 10px 28px #0007;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .vocab-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid #232933;
+    background: #181c24;
+    flex-shrink: 0;
+  }
+  .vocab-head strong { font-size: 11.5px; color: #dbe4ef; font-weight: 600; }
+  .vocab-head-btns { display: flex; align-items: center; gap: 4px; }
+  .vocab-head button { padding: 2px 6px; font-size: 10.5px; border-radius: 5px; }
+  .vocab-lang-btn { background: #1d2c28; border-color: #345448; color: #8ee5c3; font-weight: 600; }
+  .vocab-sub { padding: 5px 10px; font-size: 10px; color: #758496; border-bottom: 1px solid #1e232c; flex-shrink: 0; }
+  .vocab-body { overflow-y: auto; padding: 8px 8px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .vocab-sec-title { font-size: 10px; color: #7d8b9e; font-weight: 600; margin-bottom: 4px; letter-spacing: .3px; }
+  .vocab-list { display: flex; flex-direction: column; gap: 3px; }
+  .vocab-item {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 7px;
+    font-size: 11px;
+    border-radius: 6px;
+    background: #191e26;
+    border: 1px solid #252c37;
+    color: #d7e1ec;
+  }
+  .vocab-item:hover { background: #22322d; border-color: #4d7b6a; color: #eefbf5; }
+  .vocab-item .v-sub { font-size: 10px; color: #78879a; flex-shrink: 0; }
+  .vocab-item.v-emo { border-left: 2px solid #5aa4d6; }
+  .vocab-item.v-dlv { border-left: 2px solid #75dbb4; }
+  .vocab-item.v-voc { border-left: 2px solid #a88be0; }
+  .vocab-item.v-cus { border-left: 2px solid #d4a65a; }
+  .vocab-ext summary { font-size: 10px; color: #7d8b9e; cursor: pointer; padding: 2px 0; user-select: none; }
+  .vocab-open-tab {
+    position: fixed;
+    left: 0;
+    top: 196px;
+    z-index: 25;
+    writing-mode: vertical-rl;
+    padding: 10px 6px;
+    font-size: 11.5px;
+    letter-spacing: 2px;
+    border-radius: 0 8px 8px 0;
+    background: #1a2221;
+    border: 1px solid #35544a;
+    border-left: none;
+    color: #8ee5c3;
+    box-shadow: 2px 6px 18px #0006;
+  }
+  .vocab-open-tab:hover { background: #23332f; border-color: #659c8a; }
+
+  @media (max-width: 1020px) {
+    .topbar, .queue-bar, main { padding-left: 16px; padding-right: 16px; }
+    .column-headings { display: none; }
+    article.audio-row { grid-template-columns: 1fr; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">≈</span>
+    <div>
+      <h1>语音人工复核</h1>
+      <div class="brand-sub" id="stats">加载中…</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="save-msg" id="save-msg">就绪</span>
+    <button class="primary" id="btn-finish" style="display:none">✓ 完成并关闭</button>
+    <button id="btn-download" style="display:none">导出复核结果</button>
+  </div>
+</header>
+
+<div class="queue-bar">
+  <div class="queue-overview">
+    <div class="queue-heading">
+      <h2>复核队列 <span class="count-badge" id="match-count">0 条</span></h2>
+      <div class="progress-summary">
+        <span id="progress-text">已改 0 条</span>
+        <progress id="progress" value="0" max="1"></progress>
+      </div>
+    </div>
+    <div class="queue-tools">
+      <div class="filter-tabs" id="status-tabs">
+        <button data-st="">全部</button>
+        <button data-st="review">待复核</button>
+        <button data-st="keep">保留</button>
+        <button data-st="drop">剔除</button>
+        <button data-st="singing">唱段</button>
+        <button data-st="__modified__">仅看已改</button>
+      </div>
+      <input id="query" type="search" placeholder="搜索编号、正文、听感或备注" aria-label="搜索">
+      <button class="queue-btn" id="btn-queue">▶ 连播本页</button>
+      <label class="tool-label">倍速
+        <select id="speed" aria-label="倍速">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
+      <div class="pagination"><button id="prev" aria-label="上一页">‹</button><span id="page">1 / 1</span><button id="next" aria-label="下一页">›</button></div>
+    </div>
+  </div>
+
+  <details class="tag-overview" open>
+    <summary>标签分类筛选 <span id="tag-count">0 类</span><small>数字为 保留数 +待复核数（占比按保留算）· 点击筛选 · 点击卡片文字可直接行内改标</small></summary>
+    <div id="tag-chips" class="project-tags" role="group" aria-label="标签分类筛选"></div>
+  </details>
+</div>
+
+<main>
+  <div class="column-headings">
+    <span>音频与元信息</span>
+    <span>转写与听感（点击文字修改）</span>
+    <span>最终状态</span>
+  </div>
+  <div id="list" class="audio-list"></div>
+  <div class="bottom-pagination">
+    <span id="range-status">0 条</span>
+    <div>
+      <button id="b-prev">← 上一页</button>
+      <span id="b-page">1 / 1</span>
+      <button id="b-next">下一页 →</button>
+    </div>
+  </div>
+</main>
+<aside id="vocab-dock" class="vocab-dock" aria-label="本批词表">
+  <div class="vocab-head">
+    <strong>本批词表</strong>
+    <div class="vocab-head-btns">
+      <button type="button" id="vocab-close" title="收起词表">«</button>
+    </div>
+  </div>
+  <div class="vocab-sub">编辑中点击直接插入 · 否则复制</div>
+  <div id="vocab-body" class="vocab-body"></div>
+</aside>
+<button type="button" id="vocab-open-tab" class="vocab-open-tab" hidden title="展开快捷词表">词表</button>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="application/json" id="data">__ROWS__</script>
+<script>
+const $ = id => document.querySelector(id);
+const pageMeta = JSON.parse($("#data").textContent);
+const rows = pageMeta.items || [];
+const IS_SERVER = location.protocol === "http:" || location.protocol === "https:";
+const BATCH_ID = pageMeta.batch || "";
+const SNAPSHOT_VERSION = pageMeta.version || BATCH_ID;
+const STORAGE_KEY = "speech_review_" + BATCH_ID;
+const origMap = new Map(rows.map(r => [r.id, { status: r.status, text: r.text || "", note: r.note || "" }]));
+rows.forEach(r => { r.user_note = ""; r.conflict = null; });
+const rowById = new Map(rows.map(r => [r.id, r]));
+
+let curStatus = "";
+let curTag = ""; // "" | "__neutral__" | "<tag>"
+let page = 0;
+let queue = [];
+let queueActive = false;
+let curAudio = null;
+let hbTimer = null;
+let saveTimer = null;
+let toastTimer = null;
+
+function esc(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function fmtTags(s) {
+  return esc(s).replace(/\[([^\[\]\r\n]+)\]/g, "<mark>[$1]</mark>");
+}
+function extractTags(s) {
+  const m = String(s || "").match(/\[([^\[\]\r\n]+)\]/g) || [];
+  return [...new Set(m.map(x => x.slice(1, -1).trim().toLowerCase()).filter(Boolean))];
+}
+function isRowModified(r) {
+  const o = origMap.get(r.id);
+  return !o || r.status !== o.status || (r.text || "").trim() !== o.text.trim() || Boolean((r.user_note || "").trim());
+}
+function isTextEdited(r) {
+  const o = origMap.get(r.id);
+  return !!o && (r.text || "").trim() !== o.text.trim();
+}
+function showToast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+}
+
+function changedFields(r) {
+  const o = origMap.get(r.id);
+  if (!o) return ["status", "text", "user_note"];
+  const fields = [];
+  if (r.status !== o.status) fields.push("status");
+  if ((r.text || "").trim() !== o.text.trim()) fields.push("text");
+  if ((r.user_note || "").trim()) fields.push("user_note");
+  return fields;
+}
+
+function serializeRow(r) {
+  const o = origMap.get(r.id) || { status: "", text: "", note: "" };
+  const modelNote = o.note || "";
+  const userNote = (r.user_note || "").trim();
+  return {
+    id: r.id,
+    status: r.status,
+    text: r.text,
+    note: userNote || modelNote,
+    user_note: userNote,
+    model_note: modelNote,
+    changed_fields: changedFields(r),
+    base: { status: o.status, text: o.text, note: modelNote },
+  };
+}
+function buildPayload() {
+  const changed = rows.filter(isRowModified).map(serializeRow);
+  const conflicts = rows.filter(r => r.conflict).map(r => ({ id: r.id, conflict: r.conflict }));
+  return {
+    schema_version: 1,
+    batch: BATCH_ID,
+    version: SNAPSHOT_VERSION,
+    mode: pageMeta.mode || "",
+    tag_lang: pageMeta.tag_lang || "",
+    total: rows.length,
+    changed_count: changed.length,
+    conflict_count: conflicts.length,
+    changed,
+    conflicts,
+  };
+}
+
+function applySaved(saved) {
+  if (!saved || typeof saved !== "object" || !Array.isArray(saved.changed)) return { applied: 0, conflicts: 0 };
+  const sameBatch = !saved.batch || saved.batch === BATCH_ID;
+  const sameVersion = !saved.version || saved.version === SNAPSHOT_VERSION;
+  const byId = new Map(saved.changed.map(x => [x.id, x]));
+  let applied = 0;
+  let conflicts = 0;
+
+  for (const r of rows) {
+    const s = byId.get(r.id);
+    if (!s) continue;
+    const cur = origMap.get(r.id);
+    if (!cur) continue;
+    const savedBase = s.base || null;
+    const fields = Array.isArray(s.changed_fields) ? s.changed_fields : [];
+    if (!fields.length) continue;
+
+    const rowConflicts = {};
+    for (const f of fields) {
+      if (f === "status" && s.status) {
+        const baseVal = savedBase ? savedBase.status : (sameBatch && sameVersion ? cur.status : null);
+        if (baseVal !== null && baseVal !== cur.status && s.status !== cur.status) {
+          rowConflicts.status = { current: cur.status, saved: s.status, base: baseVal };
+        } else if (baseVal === null && !sameBatch && s.status !== cur.status) {
+          rowConflicts.status = { current: cur.status, saved: s.status, base: "" };
+        } else {
+          r.status = s.status;
+          applied++;
+        }
+      } else if (f === "text" && typeof s.text === "string") {
+        const baseVal = savedBase ? String(savedBase.text || "") : (sameBatch && sameVersion ? cur.text : null);
+        if (baseVal !== null && baseVal.trim() !== cur.text.trim() && s.text.trim() !== cur.text.trim()) {
+          rowConflicts.text = { current: cur.text, saved: s.text, base: baseVal };
+        } else if (baseVal === null && !sameBatch && s.text.trim() !== cur.text.trim()) {
+          rowConflicts.text = { current: cur.text, saved: s.text, base: "" };
+        } else {
+          r.text = s.text;
+          applied++;
+        }
+      } else if (f === "user_note") {
+        const noteVal = typeof s.user_note === "string" ? s.user_note : "";
+        if (noteVal.trim()) {
+          r.user_note = noteVal;
+          applied++;
+        }
+      }
+    }
+    if (Object.keys(rowConflicts).length) {
+      r.conflict = rowConflicts;
+      conflicts++;
+    }
+  }
+  return { applied, conflicts };
+}
+
+function resolveConflict(id, choice) {
+  const r = rowById.get(id);
+  if (!r || !r.conflict) return;
+  if (choice === "saved") {
+    if (r.conflict.status) r.status = r.conflict.status.saved;
+    if (r.conflict.text) r.text = r.conflict.text.saved;
+  }
+  r.conflict = null;
+  renderTagChips();
+  renderVocabDock();
+  show();
+  scheduleSave();
+  showToast(choice === "saved" ? "已采用旧人工修改" : "已保留最新结果");
+}
+
+function updateStatsBar() {
+  const pending = rows.filter(x => x.status === "review").length;
+  const keepCnt = rows.filter(x => x.status === "keep").length;
+  const dropCnt = rows.filter(x => x.status === "drop").length;
+  const changedCnt = rows.filter(isRowModified).length;
+  $("#stats").textContent = `44.1 kHz 原片 · 共 ${rows.length} 条 · 保留 ${keepCnt} · 待复核 ${pending} · 剔除 ${dropCnt}`;
+  $("#progress-text").textContent = pending > 0 ? `剩余待复核 ${pending} 条 · 已改 ${changedCnt} 条` : `已改 ${changedCnt} / ${rows.length} 条`;
+  const prog = $("#progress");
+  prog.max = Math.max(1, rows.length);
+  prog.value = rows.length - pending;
+}
+
+function scheduleSave() {
+  updateStatsBar();
+  const payload = buildPayload();
+  if (!IS_SERVER) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch {}
+    $("#save-msg").textContent = `离线暂存 ${payload.changed_count} 条修改`;
+    return;
+  }
+  clearTimeout(saveTimer);
+  $("#save-msg").textContent = "正在自动保存…";
+  saveTimer = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.ok) {
+        $("#save-msg").textContent = `✓ 已实时保存（已改 ${payload.changed_count} 条）`;
+      } else {
+        $("#btn-download").style.display = "inline-block";
+        $("#save-msg").textContent = `保存失败（${d.error || "HTTP " + res.status}），请重试或下载备份`;
+      }
+    } catch (e) {
+      $("#btn-download").style.display = "inline-block";
+      $("#save-msg").textContent = "保存失败: " + e.message + "（请重试或下载备份）";
+    }
+  }, 220);
+}
+
+const STATUS_NAMES = { "": "全部", review: "待复核", keep: "保留", drop: "剔除", singing: "唱歌", __modified__: "仅看已改" };
+
+function statusScopedRows() {
+  if (curStatus === "__modified__") return rows.filter(isRowModified);
+  if (curStatus) return rows.filter(x => x.status === curStatus);
+  return rows;
+}
+
+function renderTagChips() {
+  const wrap = $("#tag-chips");
+  wrap.replaceChildren();
+  const useDual = curStatus === "" || curStatus === "keep" || curStatus === "review";
+
+  if (!useDual) {
+    const scope = statusScopedRows();
+    const counts = new Map();
+    let neutralCnt = 0;
+    for (const r of scope) {
+      const tags = extractTags(r.text);
+      if (!tags.length) neutralCnt++;
+      for (const t of tags) counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const scopeLabel = STATUS_NAMES[curStatus] || curStatus;
+    $("#tag-count").textContent = `${scopeLabel} ${scope.length} 条 · ${sorted.length} 标签`;
+    const denom = Math.max(1, scope.length);
+    const mkSimple = (key, label, cnt) => {
+      const pct = (cnt * 100 / denom).toFixed(1);
+      const b = document.createElement("button");
+      b.setAttribute("aria-pressed", curTag === key ? "true" : "false");
+      b.title = `${scopeLabel} ${cnt} 条（${pct}%）`;
+      b.innerHTML = `<span>${esc(label)}</span><span class="keep-cnt">${cnt}</span><span class="pill warn">${pct}%</span>`;
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => { commitActiveLabEdit(true); curTag = curTag === key ? "" : key; page = 0; renderTagChips(); show(); };
+      wrap.append(b);
+    };
+    if (neutralCnt > 0 || curTag === "__neutral__") mkSimple("__neutral__", "无标签普通说话", neutralCnt);
+    for (const [t, cnt] of sorted) mkSimple(t, `[${t}]`, cnt);
+    if (curTag && curTag !== "__neutral__" && !counts.has(curTag)) mkSimple(curTag, `[${curTag}]`, 0);
+    return;
+  }
+
+  // Dual keep + review breakdown so you immediately see current keep count and how many review items can be rescued
+  const stats = new Map(); // tag -> { keep, review, total }
+  const neutral = { keep: 0, review: 0, total: 0 };
+  let totalKeep = 0;
+  let totalReview = 0;
+  for (const r of rows) {
+    if (r.status === "keep") totalKeep++;
+    if (r.status === "review") totalReview++;
+    const tags = extractTags(r.text);
+    const bump = (obj) => {
+      obj.total++;
+      if (r.status === "keep") obj.keep++;
+      else if (r.status === "review") obj.review++;
+    };
+    if (!tags.length) {
+      bump(neutral);
+    } else {
+      for (const t of tags) {
+        let s = stats.get(t);
+        if (!s) { s = { keep: 0, review: 0, total: 0 }; stats.set(t, s); }
+        bump(s);
+      }
+    }
+  }
+
+  let entries = [...stats.entries()];
+  if (curStatus === "keep") {
+    entries = entries.filter(([t, s]) => s.keep > 0 || curTag === t)
+      .sort((a, b) => (b[1].keep - a[1].keep) || (b[1].review - a[1].review));
+  } else if (curStatus === "review") {
+    entries = entries.filter(([t, s]) => s.review > 0 || curTag === t)
+      .sort((a, b) => (b[1].review - a[1].review) || (b[1].keep - a[1].keep));
+  } else {
+    entries.sort((a, b) => (b[1].keep - a[1].keep) || (b[1].review - a[1].review) || (b[1].total - a[1].total));
+  }
+
+  const scopeLabel = STATUS_NAMES[curStatus] || curStatus;
+  $("#tag-count").textContent = `${scopeLabel} · 保留 ${totalKeep} + 待复核 ${totalReview} · ${entries.length} 标签`;
+  const keepDenom = Math.max(1, totalKeep);
+
+  const mkDual = (key, label, s) => {
+    const pct = (s.keep * 100 / keepDenom).toFixed(1);
+    const pillCls = (s.keep / keepDenom) >= 0.05 ? "ok" : "warn";
+    const b = document.createElement("button");
+    b.setAttribute("aria-pressed", curTag === key ? "true" : "false");
+    const pot = s.keep + s.review;
+    b.title = `保留 ${s.keep} 条（占保留 ${pct}%）· 待复核 ${s.review} 条（全救回可达 ${pot} 条）· 全批共 ${s.total} 条`;
+    const revHtml = s.review > 0 ? `<span class="rev-cnt">+${s.review}</span>` : "";
+    b.innerHTML = `<span>${esc(label)}</span><span class="keep-cnt">${s.keep}</span>${revHtml}<span class="pill ${pillCls}">${pct}%</span>`;
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => { commitActiveLabEdit(true); curTag = curTag === key ? "" : key; page = 0; renderTagChips(); show(); };
+    wrap.append(b);
+  };
+
+  const showNeutral = curTag === "__neutral__"
+    || (curStatus === "" && neutral.total > 0)
+    || (curStatus === "keep" && neutral.keep > 0)
+    || (curStatus === "review" && neutral.review > 0);
+  if (showNeutral) mkDual("__neutral__", "无标签普通说话", neutral);
+  for (const [t, s] of entries) mkDual(t, `[${t}]`, s);
+  if (curTag && curTag !== "__neutral__" && !stats.has(curTag)) {
+    mkDual(curTag, `[${curTag}]`, { keep: 0, review: 0, total: 0 });
+  }
+}
+
+function stopQueue() {
+  queue = [];
+  queueActive = false;
+  $("#btn-queue").textContent = "▶ 连播本页";
+  $("#btn-queue").classList.remove("playing");
+}
+function advanceQueue() {
+  if (!queue.length) { stopQueue(); return; }
+  const el = document.getElementById(queue.shift());
+  if (!el) { advanceQueue(); return; }
+  const a = el.querySelector("audio");
+  if (!a) { advanceQueue(); return; }
+  curAudio = a;
+  a.playbackRate = parseFloat($("#speed").value) || 1;
+  a.currentTime = 0;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  a.play().catch(stopQueue);
+}
+$("#btn-queue").onclick = () => {
+  if (queueActive) { stopQueue(); document.querySelectorAll("audio").forEach(a => a.pause()); return; }
+  document.querySelectorAll("audio").forEach(a => a.pause());
+  queue = [...document.querySelectorAll("#list article")].map(el => el.id);
+  if (!queue.length) return;
+  queueActive = true;
+  $("#btn-queue").textContent = "■ 停止连播";
+  $("#btn-queue").classList.add("playing");
+  advanceQueue();
+};
+$("#speed").onchange = () => {
+  const r = parseFloat($("#speed").value) || 1;
+  document.querySelectorAll("audio").forEach(a => { a.playbackRate = r; });
+};
+
+document.addEventListener("play", e => {
+  if (e.target.tagName !== "AUDIO") return;
+  if (e.target !== curAudio) stopQueue();
+  curAudio = e.target;
+  curAudio.playbackRate = parseFloat($("#speed").value) || 1;
+  document.querySelectorAll("audio").forEach(a => { if (a !== curAudio) a.pause(); });
+  e.target.closest("article")?.classList.add("playing");
+}, true);
+document.addEventListener("pause", e => {
+  if (e.target.tagName === "AUDIO") e.target.closest("article")?.classList.remove("playing");
+}, true);
+document.addEventListener("ended", e => {
+  if (e.target.tagName !== "AUDIO") return;
+  e.target.closest("article")?.classList.remove("playing");
+  if (curAudio === e.target && queueActive) advanceQueue();
+}, true);
+
+function syncStatusTabs() {
+  document.querySelectorAll("#status-tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.st === curStatus);
+  });
+}
+document.querySelectorAll("#status-tabs button").forEach(b => {
+  b.onmousedown = e => e.preventDefault();
+  b.onclick = () => { commitActiveLabEdit(true); curStatus = b.dataset.st; page = 0; syncStatusTabs(); renderTagChips(); show(); };
+});
+
+function buildLabSlotHtml(row, editing = false) {
+  const safeId = row.id.replace(/'/g, "\\'");
+  if (editing) {
+    return `
+      <textarea class="lab-textarea" id="lab-ed-${esc(row.id)}" aria-label="修改标注 ${esc(row.id)}"
+        oninput="onLabInput('${safeId}', this.value)"
+        onblur="finishLabEdit('${safeId}')"
+        onkeydown="onLabKey(event, '${safeId}')">${esc(row.text)}</textarea>
+      <div class="lab-edit-bar"><span>回车或点击空白处完成编辑（自动保存）</span></div>
+    `;
+  }
+  const bar = isTextEdited(row)
+    ? `<div class="lab-edit-bar"><span class="edit-badge">已改标注</span><button class="revert-btn" onclick="revertLabText('${safeId}')">还原原标</button></div>`
+    : "";
+  return `<div class="lab-box" title="点击直接修改打标文本" onclick="startLabEdit('${safeId}')">${fmtTags(row.text)}</div>${bar}`;
+}
+
+function updateRowClasses(row) {
+  const el = document.getElementById("row-" + row.id);
+  if (!el) return;
+  el.classList.toggle("modified", isRowModified(row));
+  el.classList.toggle("text-edited", isTextEdited(row));
+  el.classList.toggle("st-drop", row.status === "drop");
+  el.classList.toggle("st-review", row.status === "review");
+}
+
+function startLabEdit(id) {
+  const row = rowById.get(id);
+  const el = document.getElementById("row-" + id);
+  const slot = el && el.querySelector(".lab-slot");
+  if (!row || !slot) return;
+  slot.innerHTML = buildLabSlotHtml(row, true);
+  const ta = document.getElementById("lab-ed-" + id);
+  if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+
+function onLabInput(id, val) {
+  const row = rowById.get(id);
+  if (!row) return;
+  row.text = val.replace(/\r?\n/g, " ");
+  updateRowClasses(row);
+  scheduleSave();
+}
+
+function onLabKey(ev, id) {
+  if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Escape") {
+    ev.preventDefault();
+    finishLabEdit(id);
+  }
+}
+
+function commitActiveLabEdit(skipRefresh = false) {
+  const ta = document.querySelector(".lab-textarea");
+  if (!ta) return;
+  const id = ta.id.replace(/^lab-ed-/, "");
+  if (id) finishLabEdit(id, skipRefresh);
+}
+
+function finishLabEdit(id, skipRefresh = false) {
+  const row = rowById.get(id);
+  const el = document.getElementById("row-" + id);
+  const slot = el && el.querySelector(".lab-slot");
+  if (!row || !slot) return;
+  const ta = document.getElementById("lab-ed-" + id);
+  if (ta) {
+    const clean = ta.value.replace(/\r?\n/g, " ").trim();
+    if (clean) row.text = clean;
+  }
+  updateRowClasses(row);
+  slot.innerHTML = buildLabSlotHtml(row, false);
+  if (!skipRefresh) {
+    renderTagChips();
+    renderVocabDock();
+    scheduleSave();
+  }
+}
+
+function revertLabText(id) {
+  const row = rowById.get(id);
+  const o = origMap.get(id);
+  const el = document.getElementById("row-" + id);
+  const slot = el && el.querySelector(".lab-slot");
+  if (!row || !o || !slot) return;
+  row.text = o.text;
+  updateRowClasses(row);
+  slot.innerHTML = buildLabSlotHtml(row, false);
+  renderTagChips();
+  renderVocabDock();
+  scheduleSave();
+}
+
+function buildNoteInputHtml(row) {
+  const safeId = row.id.replace(/'/g, "\\'");
+  return `<input class="note-input" id="note-ed-${esc(row.id)}" type="text" placeholder="人工备注（可选，不覆盖模型备注）" value="${esc(row.user_note || "")}" oninput="onNoteInput('${safeId}', this.value)" />`;
+}
+function openNoteInput(id) {
+  const row = rowById.get(id);
+  const el = document.getElementById("row-" + id);
+  const slot = el && el.querySelector(".note-slot");
+  if (!row || !slot) return;
+  slot.innerHTML = buildNoteInputHtml(row);
+  const inp = document.getElementById("note-ed-" + id);
+  if (inp) inp.focus();
+}
+function onNoteInput(id, val) {
+  const row = rowById.get(id);
+  if (!row) return;
+  row.user_note = val;
+  updateRowClasses(row);
+  scheduleSave();
+}
+
+function show() {
+  stopQueue();
+  syncStatusTabs();
+  updateStatsBar();
+  const q = $("#query").value.trim().toLowerCase();
+  const list = rows.filter(x => {
+    if (curStatus === "__modified__") {
+      if (!isRowModified(x)) return false;
+    } else if (curStatus && x.status !== curStatus) {
+      return false;
+    }
+    if (curTag === "__neutral__") {
+      if (extractTags(x.text).length > 0) return false;
+    } else if (curTag && !extractTags(x.text).includes(curTag)) {
+      return false;
+    }
+    return !q || [x.id, x.text, x.description, x.note, x.user_note].join(" ").toLowerCase().includes(q);
+  });
+
+  const pages = Math.max(1, Math.ceil(list.length / 20));
+  page = Math.min(page, pages - 1);
+  const pageTxt = `${page + 1} / ${pages}`;
+  $("#prev").disabled = $("#b-prev").disabled = !page;
+  $("#next").disabled = $("#b-next").disabled = page + 1 >= pages;
+  $("#page").textContent = $("#b-page").textContent = pageTxt;
+  $("#match-count").textContent = `${list.length} 条`;
+  const start = page * 20;
+  const slice = list.slice(start, start + 20);
+  $("#range-status").textContent = slice.length ? `第 ${start + 1}–${start + slice.length} 条 / 共 ${list.length} 条` : "0 条";
+
+  const wrap = $("#list");
+  wrap.replaceChildren();
+  slice.forEach((row, idx) => {
+    const safeId = row.id.replace(/'/g, "\\'");
+    const a = document.createElement("article");
+    let cls = "audio-row";
+    if (isRowModified(row)) cls += " modified";
+    if (isTextEdited(row)) cls += " text-edited";
+    if (row.status === "drop") cls += " st-drop";
+    if (row.status === "review") cls += " st-review";
+    a.className = cls;
+    a.id = "row-" + row.id;
+
+    const metaParts = [
+      row.seconds + "s",
+      row.confidence && ("置信度 " + row.confidence),
+      row.speaker && ("说话人 " + row.speaker),
+      row.cut && ("切口 " + row.cut),
+    ].filter(Boolean).join(" · ");
+
+    const descHtml = row.description ? `<div class="desc-line">听感：${esc(row.description)}</div>` : "";
+    const modelNote = origMap.get(row.id)?.note || "";
+    const aiNoteHtml = modelNote ? `<div class="ai-note-line">模型备注：${esc(modelNote)}</div>` : "";
+    const unreviewedBadge = row.reviewed === false ? `<span class="unreviewed-badge">仅转写未听审</span>` : "";
+    const conflictHtml = row.conflict ? `
+      <div class="conflict-box">
+        <div><strong>检测到复核冲突（当前结果已更新，旧快照也修改了此条）：</strong></div>
+        ${row.conflict.status ? `<div>状态：当前 <code>${esc(row.conflict.status.current)}</code> vs 旧人工 <code>${esc(row.conflict.status.saved)}</code></div>` : ""}
+        ${row.conflict.text ? `<div>文本：当前「${esc(row.conflict.text.current)}」 vs 旧人工「${esc(row.conflict.text.saved)}」</div>` : ""}
+        <div class="conflict-actions">
+          <button type="button" onclick="resolveConflict('${safeId}', 'current')">保留当前新版</button>
+          <button type="button" onclick="resolveConflict('${safeId}', 'saved')">采用旧人工修改</button>
+        </div>
+      </div>` : "";
+    const showNote = Boolean((row.user_note || "").trim()) || row.status === "drop" || row.status === "review";
+    const noteHtml = showNote
+      ? buildNoteInputHtml(row)
+      : `<button class="add-note-btn" type="button" onclick="openNoteInput('${safeId}')">+ 人工备注</button>`;
+
+    a.innerHTML = `
+      <div class="clip-info">
+        <div class="clip-heading">
+          <span class="clip-number">${String(start + idx + 1).padStart(2, "0")}</span>
+          <div class="clip-title-wrap">
+            <p class="clip-name">${esc(row.id)}${unreviewedBadge}</p>
+            <div class="clip-meta">${esc(metaParts)}</div>
+          </div>
+        </div>
+        <audio controls preload="none" src="${row.url}"></audio>
+      </div>
+      <div class="clip-editor">
+        ${conflictHtml}
+        <div class="lab-slot">${buildLabSlotHtml(row, false)}</div>
+        ${descHtml}
+        ${aiNoteHtml}
+        <div class="note-slot">${noteHtml}</div>
+      </div>
+      <div class="clip-review">
+        <select class="${esc(row.status)}" aria-label="状态 ${esc(row.id)}">
+          <option value="keep">keep · 保留</option>
+          <option value="review">review · 待复核</option>
+          <option value="drop">drop · 剔除</option>
+          <option value="singing">singing · 唱段</option>
+        </select>
+        <div class="quick-row">
+          <button class="btn-keep${row.status === "keep" ? " on" : ""}">保留</button>
+          <button class="btn-drop${row.status === "drop" ? " on" : ""}">剔除</button>
+        </div>
+      </div>
+    `;
+
+    const sel = a.querySelector("select");
+    sel.value = row.status;
+    const bk = a.querySelector(".btn-keep");
+    const bd = a.querySelector(".btn-drop");
+    const noteSlot = a.querySelector(".note-slot");
+
+    const setSt = (nv) => {
+      if (a.querySelector(".lab-textarea")) finishLabEdit(row.id, true);
+      row.status = sel.value = sel.className = nv;
+      bk.className = "btn-keep" + (nv === "keep" ? " on" : "");
+      bd.className = "btn-drop" + (nv === "drop" ? " on" : "");
+      if ((nv === "drop" || nv === "review") && !noteSlot.querySelector("input")) {
+        noteSlot.innerHTML = buildNoteInputHtml(row);
+      }
+      updateRowClasses(row);
+      renderTagChips();
+      scheduleSave();
+    };
+    sel.onchange = () => setSt(sel.value);
+    bk.onmousedown = e => e.preventDefault();
+    bd.onmousedown = e => e.preventDefault();
+    bk.onclick = () => setSt("keep");
+    bd.onclick = () => setSt("drop");
+
+    wrap.append(a);
+  });
+
+  const rate = parseFloat($("#speed").value) || 1;
+  document.querySelectorAll("audio").forEach(a => { a.playbackRate = rate; });
+}
+
+$("#btn-download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(buildPayload(), null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "speech_decisions.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast("已导出 speech_decisions.json");
+};
+$("#btn-finish").onclick = async () => {
+  commitActiveLabEdit(true);
+  clearTimeout(saveTimer);
+  stopQueue();
+  document.querySelectorAll("audio").forEach(a => a.pause());
+  $("#save-msg").textContent = "正在保存并关闭服务…";
+  try {
+    const res = await fetch("/api/shutdown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: buildPayload() }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) {
+      throw new Error(d.error || `HTTP ${res.status}`);
+    }
+    if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+    $("#save-msg").textContent = `✓ 已保存至 ${d.save_path}，服务已关闭`;
+    $("#btn-finish").disabled = true;
+    $("#btn-finish").textContent = "✓ 已完成";
+    showToast("已保存并安全关闭服务，现在可直接关闭此页面");
+  } catch (e) {
+    $("#btn-download").style.display = "inline-block";
+    $("#btn-finish").disabled = false;
+    $("#btn-finish").textContent = "重试保存并关闭";
+    $("#save-msg").textContent = `保存失败：${e.message}（服务保持运行，请重试或点击下载备份）`;
+    showToast("保存失败，未关闭服务，请重试或下载备份");
+  }
+};
+
+const goPrev = () => { page--; show(); window.scrollTo(0, 0); };
+const goNext = () => { page++; show(); window.scrollTo(0, 0); };
+$("#prev").onclick = $("#b-prev").onclick = goPrev;
+$("#next").onclick = $("#b-next").onclick = goNext;
+$("#query").oninput = () => { page = 0; show(); };
+
+window.startLabEdit = startLabEdit;
+window.onLabInput = onLabInput;
+window.onLabKey = onLabKey;
+window.finishLabEdit = finishLabEdit;
+window.revertLabText = revertLabText;
+window.onNoteInput = onNoteInput;
+window.openNoteInput = openNoteInput;
+window.resolveConflict = resolveConflict;
+
+const VOCAB_PAIRS = [
+  ["emotion", "happy", "开心"], ["emotion", "excited", "兴奋"], ["emotion", "surprised", "惊讶"],
+  ["emotion", "confused", "困惑"], ["emotion", "sad", "悲伤"], ["emotion", "angry", "愤怒"],
+  ["emotion", "annoyed", "不耐烦"], ["emotion", "nervous", "紧张"], ["emotion", "fearful", "害怕"],
+  ["emotion", "pleading", "恳求"], ["emotion", "amused", "好笑"], ["emotion", "teasing", "调侃"],
+  ["emotion", "agitated", "急躁"], ["emotion", "affectionate", "亲昵"],
+  ["delivery", "reading", "朗读"], ["delivery", "soft tone", "柔和"], ["delivery", "whispering", "耳语"],
+  ["delivery", "shouting", "喊叫"], ["delivery", "screaming", "尖叫"], ["delivery", "laughing tone", "笑腔"],
+  ["delivery", "crying voice", "哭腔"], ["delivery", "tired voice", "疲惫"], ["delivery", "mocking tone", "模仿嘲弄"],
+  ["delivery", "rapid speech", "急说"], ["delivery", "slow speech", "慢说"], ["delivery", "deadpan", "棒读"],
+  ["delivery", "breathy voice", "气声"],
+  ["vocalization", "chuckle", "轻笑"], ["vocalization", "laughing", "大笑"],
+  ["vocalization", "breaking into laughter", "破功笑"], ["vocalization", "sigh", "叹气"],
+  ["vocalization", "inhale", "深吸气"], ["vocalization", "hissing inhale", "嘶吸气"],
+  ["vocalization", "gasping", "倒吸凉气"], ["vocalization", "clearing throat", "清嗓"],
+  ["vocalization", "sobbing", "抽泣"], ["vocalization", "tsk", "咂舌"], ["vocalization", "yawn", "打哈欠"],
+];
+const VOCAB_DICT = new Map();
+for (const [group, en, zh] of VOCAB_PAIRS) {
+  VOCAB_DICT.set(en.toLowerCase(), { group, trans: zh });
+  VOCAB_DICT.set(zh, { group, trans: en });
+}
+
+function copyTextFallback(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).catch(() => {});
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = txt;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch {}
+  ta.remove();
+}
+
+function pickVocabTag(tag) {
+  const tok = `[${tag}]`;
+  copyTextFallback(tok);
+  const ta = document.querySelector(".lab-textarea");
+  if (ta) {
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + tok + ta.value.slice(end);
+    ta.focus();
+    ta.setSelectionRange(start + tok.length, start + tok.length);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    showToast(`已插入并复制 ${tok}`);
+  } else {
+    showToast(`已复制 ${tok}`);
+  }
+}
+
+function positionVocabDock() {
+  const dock = $("#vocab-dock");
+  const openTab = $("#vocab-open-tab");
+  const topbar = document.querySelector(".topbar");
+  const qbar = document.querySelector(".queue-bar");
+  const minTop = (topbar ? topbar.getBoundingClientRect().bottom : 60) + 10;
+  const qBottom = qbar ? qbar.getBoundingClientRect().bottom + 10 : minTop;
+  const top = Math.max(minTop, Math.round(qBottom));
+  if (dock) dock.style.top = top + "px";
+  if (openTab) openTab.style.top = (top + 16) + "px";
+}
+
+function renderVocabDock() {
+  const body = $("#vocab-body");
+  if (!body) return;
+  const counts = new Map();
+  for (const r of rows) {
+    const matches = String(r.text || "").match(/\[([^\[\]\r\n]+)\]/g) || [];
+    for (const raw of matches) {
+      const tag = raw.slice(1, -1).trim();
+      if (!tag) continue;
+      const key = /^[A-Za-z0-9 _-]+$/.test(tag) ? tag.toLowerCase() : tag;
+      const cur = counts.get(key);
+      if (cur) cur.count++;
+      else counts.set(key, { display: key, count: 1 });
+    }
+  }
+  const buckets = { emotion: [], delivery: [], vocalization: [], custom: [] };
+  for (const [key, info] of counts.entries()) {
+    const meta = VOCAB_DICT.get(key);
+    if (meta) buckets[meta.group].push({ tag: info.display, trans: meta.trans, count: info.count });
+    else buckets.custom.push({ tag: info.display, trans: "", count: info.count });
+  }
+  const groupDefs = [
+    { key: "emotion", title: "情绪", cls: "v-emo" },
+    { key: "delivery", title: "语气", cls: "v-dlv" },
+    { key: "vocalization", title: "声音事件", cls: "v-voc" },
+    { key: "custom", title: "自定义", cls: "v-cus" },
+  ];
+  body.replaceChildren();
+  for (const g of groupDefs) {
+    const arr = buckets[g.key].sort((a, b) => b.count - a.count);
+    if (!arr.length) continue;
+    const sec = document.createElement("div");
+    sec.innerHTML = `<div class="vocab-sec-title">${esc(g.title)} (${arr.length})</div>`;
+    const list = document.createElement("div");
+    list.className = "vocab-list";
+    for (const item of arr) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "vocab-item " + g.cls;
+      b.title = `点击插入或复制 [${item.tag}]（本批 ${item.count} 次）`;
+      b.innerHTML = `<span>${esc(item.tag)}</span>${item.trans ? `<span class="v-sub">${esc(item.trans)}</span>` : ""}`;
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => pickVocabTag(item.tag);
+      list.append(b);
+    }
+    sec.append(list);
+    body.append(sec);
+  }
+  if (!body.children.length) {
+    body.innerHTML = `<div style="font-size:11px;color:#758496;padding:6px 2px;">当前批次暂无标签</div>`;
+  }
+  positionVocabDock();
+}
+
+function initVocabDock() {
+  const dock = $("#vocab-dock");
+  const openTab = $("#vocab-open-tab");
+  const setCollapsed = (c) => {
+    dock.hidden = c;
+    openTab.hidden = !c;
+    try { localStorage.setItem("audio_vocab_collapsed", c ? "1" : "0"); } catch {}
+    positionVocabDock();
+  };
+  let initCollapsed = false;
+  try {
+    const saved = localStorage.getItem("audio_vocab_collapsed");
+    initCollapsed = saved !== null ? saved === "1" : window.innerWidth < 1320;
+  } catch {}
+  setCollapsed(initCollapsed);
+  $("#vocab-close").onmousedown = e => e.preventDefault();
+  $("#vocab-close").onclick = () => setCollapsed(true);
+  openTab.onmousedown = e => e.preventDefault();
+  openTab.onclick = () => setCollapsed(false);
+  window.addEventListener("scroll", positionVocabDock, { passive: true });
+  window.addEventListener("resize", positionVocabDock);
+  const qbar = document.querySelector(".queue-bar");
+  if (qbar && window.ResizeObserver) new ResizeObserver(positionVocabDock).observe(qbar);
+  positionVocabDock();
+}
+
+async function boot() {
+  initVocabDock();
+  if (IS_SERVER) {
+    $("#btn-finish").style.display = "inline-block";
+    try {
+      const res = await fetch("/api/saved");
+      const d = await res.json();
+      const mergeInfo = d.saved ? applySaved(d.saved) : { applied: 0, conflicts: 0 };
+      $("#save-msg").textContent = mergeInfo.conflicts
+        ? `⚠ 自动合并旧快照发现 ${mergeInfo.conflicts} 条冲突（两版均已保留待确认） → ${d.save_path}`
+        : `✓ 自动保存 → ${d.save_path}`;
+    } catch {}
+    hbTimer = setInterval(() => fetch("/api/heartbeat", { method: "POST" }).catch(() => {}), 3000);
+    window.addEventListener("pagehide", () => { if (navigator.sendBeacon) navigator.sendBeacon("/api/bye"); });
+  } else {
+    $("#btn-download").style.display = "inline-block";
+    try { const s = JSON.parse(localStorage.getItem(STORAGE_KEY)); if (s) applySaved(s); } catch {}
+    $("#save-msg").textContent = "离线预览模式（由 Agent 启动服务时自动直写项目目录）";
+  }
+  renderTagChips();
+  renderVocabDock();
+  show();
+  positionVocabDock();
+}
+boot();
+</script>
+</body>
+</html>

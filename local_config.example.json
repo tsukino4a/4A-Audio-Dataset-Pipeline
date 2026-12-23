@@ -1,0 +1,133 @@
+{
+  "$schema": "./local_config.schema.json",
+  "config_version": 1,
+  "notes": [
+    "新安装时按需复制到 local_config.json。Agent 从 SKILL.md 所在目录解析相对 script 路径。已有配置优先。",
+    "用实际路径替换 <...>。可删除不用的能力、环境、根路径和可选字段。未列出的能力表示未配置。只检查本次需要的能力。",
+    "先展开 roots 的 {audio}、{svs}、{pymss}，再按 env 选择解释器。shared_site_packages 记录现有共享包路径。",
+    "每项能力按数组顺序列出首选和备选。切换声纹后端须确认向量兼容，否则重新建库。外发音频前核对已有授权，避免重复询问。",
+    "调用顺序为解释器、script、args 各元素。{model_path} 取当前项，{input} 为单个输入，{clips_dir} 为切片目录，{output_dir} 和 {output_file} 由本次任务提供，{stem} 为源文件名去扩展名或清单键。未解析占位符不可执行。",
+    "asr 的解释器可与 audio 共用。auto 自动识别语种，单语批次可指定语言。output 描述预期产物。纯转写使用 .jsonl 输出语音 A 逐字稿，.json 输出 SVS 文本映射。"
+  ],
+  "roots": {
+    "audio": "<AUDIO_PIPELINE_DIR>",
+    "svs": "<MAKEDIFFSINGER_DIR>",
+    "pymss": "<PYMSS_STUDIO_DIR>"
+  },
+  "environments": {
+    "audio": {
+      "python": "{audio}/.venv/Scripts/python.exe",
+      "shared_site_packages": ["{pymss}/python-runtime/runtime-envs/cuda/Lib/site-packages"]
+    },
+    "asr": {
+      "python": "<ASR_PYTHON>"
+    },
+    "svs": {
+      "python": "{svs}/.venv/Scripts/python.exe"
+    }
+  },
+  "core": {
+    "env": "audio",
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe"
+  },
+  "capabilities": {
+    "separation": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/vocal/vocal_extraction/Kim_MelBandRoformer.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "vocal"],
+        "output": "{output_dir}/{stem}_vocal.wav"
+      }
+    ],
+    "lead_extraction": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/karaoke/bs_roformer_karaoke_frazer_becruily.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "karaoke"],
+        "output": "{output_dir}/{stem}_lead.wav"
+      }
+    ],
+    "dereverb": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/reverb_echo_control/dereverb/dereverb_mel_band_roformer_mono_anvuew.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "dereverb"],
+        "output": "{output_dir}/{stem}_dereverb.wav"
+      }
+    ],
+    "diarization": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/diarize.py",
+        "imports": ["torch", "transformers", "numpy"],
+        "model_path": "{audio}/models/Nemotron-3-Diarization",
+        "args": ["{input}", "--output-dir", "{output_dir}", "--model-dir", "{model_path}"],
+        "output": "{output_dir}/{stem}.rttm + {output_dir}/{stem}.json"
+      }
+    ],
+    "voiceprint": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/extract_voiceprint.py",
+        "imports": ["numpy", "scipy", "soundfile", "sherpa_onnx"],
+        "model_path": "{audio}/models/eres2netv2/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx",
+        "embedding_dim": 192,
+        "args": ["--clips-dir", "{clips_dir}", "--output", "{output_file}", "--backend", "onnx", "--model", "{model_path}"],
+        "output": "NPZ keyed by WAV name or stem"
+      },
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/extract_voiceprint.py",
+        "imports": ["numpy", "scipy", "soundfile", "torch"],
+        "model_path": "{audio}/models/eres2netv2/pretrained_eres2netv2.ckpt",
+        "embedding_dim": 192,
+        "check_paths": ["{audio}/speakerlab/models/eres2net/ERes2NetV2.py"],
+        "args": ["--clips-dir", "{clips_dir}", "--output", "{output_file}", "--backend", "torch", "--speakerlab-root", "{audio}", "--model", "{model_path}"],
+        "output": "NPZ keyed by WAV name or stem"
+      }
+    ],
+    "asr": [
+      {
+        "kind": "python",
+        "env": "asr",
+        "script": "adapters/transcribe_asr.py",
+        "imports": ["torch", "soundfile", "qwen_asr"],
+        "model_path": "{audio}/models/Qwen3-ASR-1.7B",
+        "args": ["--clips-dir", "{clips_dir}", "--model-dir", "{model_path}", "--output", "{output_file}", "--language", "auto"],
+        "output": ".jsonl (id, asr) / .json (stem -> text)"
+      }
+    ],
+    "audio_review": [
+      {
+        "kind": "agent",
+        "instructions": "主 Agent 只调度和汇总。按 references/dispatch.md 每包新建隔离子 Agent，以支持原生音频输入的模型听审。语音 B 由同一名子 Agent 一次完成逐字稿、情绪和听感描述。",
+        "output": "TTS results.jsonl 或歌声质检记录"
+      }
+    ],
+    "svs_downstream": [
+      {
+        "kind": "project",
+        "env": "svs",
+        "directory": "{svs}",
+        "check_paths": ["{svs}/configs/resources.local.json"],
+        "instructions": "仅在要求完整编译时，按歌声 S6 和本地 MakeDiffSinger 项目说明执行。"
+      }
+    ]
+  }
+}

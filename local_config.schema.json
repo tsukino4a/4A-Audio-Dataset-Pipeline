@@ -1,0 +1,448 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Audio Dataset Pipeline 本地配置 v1",
+  "description": "供 Agent 查阅。校验结构、字段及类型。环境名引用、路径、占位符和运行时依赖另行检查。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "config_version": {
+      "const": 1
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "minItems": 1
+    },
+    "roots": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "description": "本机绝对路径，用 {名称} 引用。"
+    },
+    "environments": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/environment"
+      },
+      "minProperties": 1
+    },
+    "core": {
+      "type": "object",
+      "properties": {
+        "env": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "ffmpeg": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "ffprobe": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "env",
+        "ffmpeg",
+        "ffprobe"
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "separation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "人声分离，按优先顺序排列。"
+        },
+        "lead_extraction": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "提取主唱，按优先顺序排列。"
+        },
+        "dereverb": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "去混响，按优先顺序排列。"
+        },
+        "diarization": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "说话人日志，按优先顺序排列。"
+        },
+        "voiceprint": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "声纹向量提取，按优先顺序排列。"
+        },
+        "asr": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "转写，按优先顺序排列。"
+        },
+        "audio_review": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "原生音频听审与标注，按优先顺序排列。"
+        },
+        "svs_downstream": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "minItems": 1,
+          "description": "歌声合成后处理，按优先顺序排列。"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "config_version",
+    "environments",
+    "core",
+    "capabilities"
+  ],
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "properties": {
+        "python": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "shared_site_packages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "description": "现有共享包路径，仅作记录。"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "python"
+      ]
+    },
+    "provider": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/python"
+        },
+        {
+          "$ref": "#/$defs/cli"
+        },
+        {
+          "$ref": "#/$defs/agent"
+        },
+        {
+          "$ref": "#/$defs/project"
+        },
+        {
+          "$ref": "#/$defs/api"
+        }
+      ]
+    },
+    "python": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "python"
+        },
+        "env": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "script": {
+          "description": "展开根目录后，绝对路径直接使用，相对路径从 SKILL.md 所在目录解析。",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "description": "每个元素是一个参数，不执行 shell 字符串。"
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        },
+        "model_path": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "check_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        },
+        "cuda_required": {
+          "type": "boolean"
+        },
+        "embedding_dim": {
+          "type": "integer",
+          "minimum": 16
+        },
+        "output": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "env",
+        "script",
+        "args",
+        "output"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "args": {
+                "contains": {
+                  "pattern": "\\{model_path\\}"
+                }
+              }
+            },
+            "required": [
+              "args"
+            ]
+          },
+          "then": {
+            "required": [
+              "model_path"
+            ]
+          }
+        }
+      ]
+    },
+    "cli": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "cli"
+        },
+        "executable": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "description": "每个元素是一个参数，不执行 shell 字符串。"
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        },
+        "model_path": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "check_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        },
+        "cuda_required": {
+          "type": "boolean"
+        },
+        "embedding_dim": {
+          "type": "integer",
+          "minimum": 16
+        },
+        "output": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "executable",
+        "args",
+        "output"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "args": {
+                "contains": {
+                  "pattern": "\\{model_path\\}"
+                }
+              }
+            },
+            "required": [
+              "args"
+            ]
+          },
+          "then": {
+            "required": [
+              "model_path"
+            ]
+          }
+        }
+      ]
+    },
+    "agent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "agent"
+        },
+        "instructions": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "output": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "instructions",
+        "output"
+      ]
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "project"
+        },
+        "env": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "directory": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "check_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        },
+        "instructions": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "directory",
+        "instructions"
+      ]
+    },
+    "api": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "api"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "api_key_env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "仅填写环境变量名。"
+        },
+        "instructions": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "output": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "endpoint",
+        "model",
+        "instructions",
+        "output"
+      ]
+    }
+  }
+}

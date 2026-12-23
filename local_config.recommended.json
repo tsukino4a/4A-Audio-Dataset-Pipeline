@@ -1,0 +1,135 @@
+{
+  "$schema": "./local_config.schema.json",
+  "config_version": 1,
+  "notes": ["新机自动化首选，可按需选取。保留已有 local_config.json 的路径与优先级。配置细节见 references/automation.md。", "用实际目录替换根路径占位符。相对 script 从 Skill 根目录解析。所有入口共用 audio 环境。", "纯转写按批量速度和可用性选择 Qwen、Astra、Neon 或每包新建的听音子 Agent。联合标注只调用一次多模态模型。歌声判定交给每包新建的子 Agent。", "cloud_audio.py 默认预览。确认本批音频、服务、费用和外发授权后追加 --send。密钥取环境变量。切换服务需覆盖相应授权。"],
+  "roots": {
+    "audio": "<AUDIO_PIPELINE_DIR>",
+    "pymss": "<PYMSS_STUDIO_DIR>"
+  },
+  "environments": {
+    "audio": {
+      "python": "{audio}/.venv/Scripts/python.exe",
+      "shared_site_packages": ["{pymss}/python-runtime/runtime-envs/cuda/Lib/site-packages"]
+    }
+  },
+  "core": {
+    "env": "audio",
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe"
+  },
+  "capabilities": {
+    "separation": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/vocal/vocal_extraction/Kim_MelBandRoformer.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "vocal"],
+        "output": "{output_dir}/{stem}_vocal.wav"
+      }
+    ],
+    "lead_extraction": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/karaoke/bs_roformer_karaoke_frazer_becruily.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "karaoke"],
+        "output": "{output_dir}/{stem}_lead.wav"
+      }
+    ],
+    "dereverb": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/separate_vocals.py",
+        "imports": ["torch", "pymss", "numpy", "soundfile"],
+        "cuda_required": true,
+        "check_paths": ["{audio}/models/pymss_models/reverb_echo_control/dereverb/dereverb_mel_band_roformer_mono_anvuew.ckpt"],
+        "args": ["{input}", "--output-dir", "{output_dir}", "--models-dir", "{audio}/models/pymss_models", "--preset", "dereverb"],
+        "output": "{output_dir}/{stem}_dereverb.wav"
+      }
+    ],
+    "diarization": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/diarize.py",
+        "imports": ["torch", "transformers", "numpy"],
+        "model_path": "{audio}/models/Nemotron-3-Diarization",
+        "args": ["{input}", "--output-dir", "{output_dir}", "--model-dir", "{model_path}"],
+        "output": "{output_dir}/{stem}.rttm + {output_dir}/{stem}.json"
+      }
+    ],
+    "voiceprint": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/extract_voiceprint.py",
+        "imports": ["numpy", "scipy", "soundfile", "sherpa_onnx"],
+        "model_path": "{audio}/models/eres2netv2/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx",
+        "embedding_dim": 192,
+        "args": ["--clips-dir", "{clips_dir}", "--output", "{output_file}", "--backend", "onnx", "--model", "{model_path}"],
+        "output": "NPZ keyed by WAV name or stem"
+      }
+    ],
+    "asr": [
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/cloud_audio.py",
+        "imports": ["numpy", "scipy", "soundfile"],
+        "args": ["--task", "asr", "--provider", "qwen", "--model", "qwen-audio-3.1-asr-flash", "--clips-dir", "{clips_dir}", "--output", "{output_file}"],
+        "output": ".json (id -> text) / .jsonl (id, asr)"
+      },
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/cloud_audio.py",
+        "imports": ["numpy", "scipy", "soundfile"],
+        "args": ["--task", "asr", "--provider", "astra", "--model", "gpt-6.3-astra", "--clips-dir", "{clips_dir}", "--output", "{output_file}"],
+        "output": ".json (id -> text) / .jsonl (id, asr)"
+      },
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/cloud_audio.py",
+        "imports": ["numpy", "scipy", "soundfile"],
+        "args": ["--task", "asr", "--provider", "neon", "--model", "gemini-4-neon", "--clips-dir", "{clips_dir}", "--output", "{output_file}"],
+        "output": ".json (id -> text) / .jsonl (id, asr)"
+      },
+      {
+        "kind": "agent",
+        "instructions": "每包新建独立子 Agent，用支持原生音频的 Astra、Neon 或更强的多模态模型逐字转写。",
+        "output": ".json (id -> text) / .jsonl (id, asr)"
+      }
+    ],
+    "audio_review": [
+      {
+        "kind": "agent",
+        "instructions": "主 Agent 只调度和汇总。每包新建隔离子 Agent 完成歌声 S2、S5 听辨。语音 B 由同一名子 Agent 或一次多模态 API 请求完成逐字转写、情绪和听感描述。可选 Astra、Neon 或更强的多模态模型。",
+        "output": "歌声筛选或质检记录 / TTS results.jsonl"
+      },
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/cloud_audio.py",
+        "imports": ["numpy", "scipy", "soundfile"],
+        "args": ["--task", "tts", "--provider", "astra", "--model", "gpt-6.3-astra", "--clips-dir", "{clips_dir}", "--output", "{output_file}"],
+        "output": "TTS results.jsonl (annotated_text, description, asr, QA)"
+      },
+      {
+        "kind": "python",
+        "env": "audio",
+        "script": "adapters/cloud_audio.py",
+        "imports": ["numpy", "scipy", "soundfile"],
+        "args": ["--task", "tts", "--provider", "neon", "--model", "gemini-4-neon", "--clips-dir", "{clips_dir}", "--output", "{output_file}"],
+        "output": "TTS results.jsonl (annotated_text, description, asr, QA)"
+      }
+    ]
+  }
+}

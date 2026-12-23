@@ -1,0 +1,17 @@
+# Core local Python dependencies for 4A-Audio-Dataset-Pipeline (Python >= 3.10)
+# All 9 built-in CLI processing scripts run on CPU:
+#   prepare_sources.py, speaker_exclusions.py, segment_vocals.py,
+#   screen_singing_sources.py, segment_singing.py, screen_voiceprints.py,
+#   match_singing_lyrics.py, converge_tags.py, derive_asr_dataset.py
+#
+# System requirement: ffmpeg & ffprobe on PATH.
+# Optional adapters use their own runtime dependencies. See references/setup.md.
+
+numpy>=1.24,<3
+scipy>=1.10
+soundfile>=0.12
+librosa>=0.10
+
+# Optional: segment_singing.py has a built-in scipy ITU-R BS.1770-4 loudness meter
+# fallback and works without pyloudnorm.
+# pyloudnorm>=0.1.1
