@@ -270,7 +270,8 @@ def speech_review(state, target, *, resolved_rows=None):
     for cid, item in state["items"].items():
         r = rows_map[cid]
         text = r["annotated_text"] if state["mode"] == "tts" else r["asr"]
-        entry = dict(id=cid, status=r["status"], text=text, description=r.get("description", ""),
+        entry = dict(id=cid, status=r["status"], starred=bool(r.get("starred", False)) and r["status"] == "keep",
+                     text=text, description=r.get("description", ""),
                      confidence=r.get("confidence", ""), speaker=r.get("speaker", ""),
                      cut=r.get("cut", ""), note=r.get("note", ""), seconds=round(item["seconds"], 3),
                      url=Path(item["original"]["path"]).as_uri())
@@ -329,6 +330,8 @@ def merge_speech_decisions(state, decisions_path):
             fields = []
             if entry.get("status") and entry["status"] != orig.get("status"):
                 fields.append("status")
+            if bool(entry.get("starred", False)) != bool(orig.get("starred", False)):
+                fields.append("starred")
             orig_text = orig["annotated_text"] if state["mode"] == "tts" else orig.get("asr", "")
             if isinstance(entry.get("text"), str) and entry["text"].strip() != orig_text.strip():
                 fields.append("text")
@@ -345,7 +348,21 @@ def merge_speech_decisions(state, decisions_path):
             if new_status != row.get("status"):
                 row["status"] = new_status
                 row_changed = True
+                if new_status != "keep" and row.get("starred"):
+                    row["starred"] = False
                 if state["mode"] == "tts" and new_status == "keep":
+                    row["speaker"] = "target"
+                    row["cut"] = "clean"
+
+        if "starred" in fields:
+            new_star = bool(entry.get("starred", False))
+            if new_star != bool(row.get("starred", False)):
+                row["starred"] = new_star
+                row_changed = True
+            if new_star and row.get("status") != "keep":
+                row["status"] = "keep"
+                row_changed = True
+                if state["mode"] == "tts":
                     row["speaker"] = "target"
                     row["cut"] = "clean"
 
@@ -406,7 +423,7 @@ def apply_speech_decisions(state, final, decisions_path, target):
     return report
 
 
-def export_speech(state, final, target, *, decisions=None, allow_unreviewed=False):
+def export_speech(state, final, target, *, decisions=None, allow_unreviewed=False, starred_only=False):
     """Read only the verified input selection. Publish paired keep items separately."""
     import soundfile as sf
 
@@ -416,13 +433,18 @@ def export_speech(state, final, target, *, decisions=None, allow_unreviewed=Fals
     applied_decisions = 0
     if decisions is not None:
         rows, applied_decisions = merge_speech_decisions(state, decisions)
-    files = {cid: verified(item["original"]) for cid, item in state["items"].items()}
+    if starred_only:
+        export_ids = [cid for cid in state["items"] if rows[cid]["status"] == "keep" and rows[cid].get("starred")]
+        check(export_ids, "No starred clips found; mark ★ 精选 in review.html and pass --decisions first")
+    else:
+        export_ids = list(state["items"])
+    files = {cid: verified(state["items"][cid]["original"]) for cid in export_ids}
     target.mkdir()
     if state["mode"] == "tts":
         with tempfile.TemporaryDirectory(dir=target) as scratch:
-            if decisions is not None:
+            if decisions is not None or starred_only:
                 input_jsonl = Path(scratch) / "merged_results.jsonl"
-                write(input_jsonl, lines([rows[cid] for cid in state["items"]]))
+                write(input_jsonl, lines([rows[cid] for cid in export_ids]))
             else:
                 input_jsonl = final / "results.jsonl"
             with contextlib.redirect_stdout(io.StringIO()):
@@ -435,7 +457,7 @@ def export_speech(state, final, target, *, decisions=None, allow_unreviewed=Fals
         with contextlib.redirect_stdout(io.StringIO()):
             tags.cmd_stats(SimpleNamespace(input=target, output=None, vocabulary=None))
     else:
-        unreviewed = [cid for cid, row in rows.items() if row["status"] == "keep" and not row.get("reviewed", True)]
+        unreviewed = [cid for cid in export_ids if rows[cid]["status"] == "keep" and not rows[cid].get("reviewed", True)]
         check(
             not unreviewed or allow_unreviewed,
             f"{len(unreviewed)} ASR clip(s) were transcribed only and not audio-reviewed; "
@@ -443,7 +465,8 @@ def export_speech(state, final, target, *, decisions=None, allow_unreviewed=Fals
         )
         output = []
         (target / "wavs").mkdir()
-        for cid, row in rows.items():
+        for cid in export_ids:
+            row = rows[cid]
             if row["status"] != "keep":
                 continue
             dst = target / "wavs" / (cid + ".wav")
@@ -452,10 +475,12 @@ def export_speech(state, final, target, *, decisions=None, allow_unreviewed=Fals
             output.append(dict(row, audio="wavs/" + dst.name, lab="wavs/" + cid + ".lab"))
         write(target / "summary.jsonl", lines(output))
     check(output, "No approved clips")
+    starred_exported = sum(1 for row in output if row.get("starred"))
     if decisions is not None:
         write(
             target / "decisions_applied.json",
-            dump(dict(batch=speech_batch_token(state), applied_changes=applied_decisions)),
+            dump(dict(batch=speech_batch_token(state), applied_changes=applied_decisions,
+                      starred_only=bool(starred_only), starred_exported=starred_exported)),
         )
     times = {}
     for row in output:
@@ -465,6 +490,10 @@ def export_speech(state, final, target, *, decisions=None, allow_unreviewed=Fals
         check(info.frames >= info.samplerate * tags.MIN_ANNOTATION_SECONDS, "Short file in release")
         times[row["id"]] = dict(seconds=info.duration)
     result = counts(times)
+    if starred_exported or starred_only:
+        result["starred_exported"] = starred_exported
+    if starred_only:
+        result["starred_only"] = True
     if decisions is not None:
         result["decisions_applied"] = applied_decisions
     return result

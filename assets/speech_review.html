@@ -134,6 +134,9 @@
   }
   .filter-tabs button { border: 0; background: transparent; color: #8995a6; padding: 5px 10px; font-size: 12px; }
   .filter-tabs button.active { background: #2c333b; color: #d4f3e5; font-weight: 600; }
+  .filter-tabs button.tab-star { color: #b59d6d; }
+  .filter-tabs button.tab-star:hover { color: #ebd08c; }
+  .filter-tabs button.tab-star.active { background: #352b18; color: #f4cd74; }
   #query { width: 195px; }
   .queue-btn { background: #23332c; border-color: #3d554b; color: #a6cbbb; }
   .queue-btn:hover { background: #2e453b; border-color: #5a7f6f; }
@@ -232,6 +235,16 @@
   article.audio-row.st-review {
     border-color: #5c4928;
     box-shadow: inset 3px 0 #d9a047;
+  }
+  article.audio-row.st-star {
+    border-color: #6a562d;
+    box-shadow: inset 3px 0 #e5b75c;
+    background: #1b1914;
+  }
+  article.audio-row.st-star.playing {
+    border-color: #8c7036;
+    box-shadow: inset 3px 0 #f4cd74;
+    background: #201e17;
   }
 
   .clip-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -368,7 +381,28 @@
   .add-note-btn:hover { color: #d6e1ee; border-color: #4f5e73; }
 
   .clip-review { display: flex; flex-direction: column; gap: 7px; align-items: stretch; justify-content: center; }
-  .clip-review select { width: 100%; font-weight: 600; }
+  .select-row { display: flex; gap: 6px; align-items: stretch; }
+  .select-row select { flex: 1; min-width: 0; font-weight: 600; }
+  .btn-star {
+    width: 34px;
+    flex: 0 0 34px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    line-height: 1;
+    background: #1d2129;
+    border-color: #2f3642;
+    color: #6e7b8d;
+  }
+  .btn-star:hover { background: #2b271c; border-color: #6b562e; color: #e6c373; }
+  .btn-star.on {
+    background: #382c16;
+    border-color: #c89a3e;
+    color: #f4cd74;
+    box-shadow: 0 0 0 1px #e5b75c33;
+  }
+  .btn-star.on:hover { background: #47371b; border-color: #e5b75c; color: #ffe093; }
   select.keep { color: #84e0bc; border-color: #35594c; }
   select.drop { color: #e29f8b; border-color: #64443f; }
   select.review { color: #e2be7d; border-color: #594728; }
@@ -522,6 +556,7 @@
         <button data-st="">全部</button>
         <button data-st="review">待复核</button>
         <button data-st="keep">保留</button>
+        <button data-st="__starred__" class="tab-star" id="tab-star">★ 精选</button>
         <button data-st="drop">剔除</button>
         <button data-st="singing">唱段</button>
         <button data-st="__modified__">仅看已改</button>
@@ -578,14 +613,19 @@
 <script type="application/json" id="data">__ROWS__</script>
 <script>
 const $ = id => document.querySelector(id);
-const pageMeta = JSON.parse($("#data").textContent);
+const rawData = JSON.parse($("#data").textContent);
+const pageMeta = Array.isArray(rawData) ? { schema_version: 1, items: rawData } : (rawData || {});
 const rows = pageMeta.items || [];
 const IS_SERVER = location.protocol === "http:" || location.protocol === "https:";
 const BATCH_ID = pageMeta.batch || "";
 const SNAPSHOT_VERSION = pageMeta.version || BATCH_ID;
-const STORAGE_KEY = "speech_review_" + BATCH_ID;
-const origMap = new Map(rows.map(r => [r.id, { status: r.status, text: r.text || "", note: r.note || "" }]));
-rows.forEach(r => { r.user_note = ""; r.conflict = null; });
+const STORAGE_KEY = "speech_review_" + (BATCH_ID || (rows.length + "_" + (rows[0]?.id || "")));
+rows.forEach(r => {
+  r.starred = Boolean(r.starred) && r.status === "keep";
+  r.user_note = "";
+  r.conflict = null;
+});
+const origMap = new Map(rows.map(r => [r.id, { status: r.status, text: r.text || "", note: r.note || "", starred: Boolean(r.starred) }]));
 const rowById = new Map(rows.map(r => [r.id, r]));
 
 let curStatus = "";
@@ -614,7 +654,7 @@ function extractTags(s) {
 }
 function isRowModified(r) {
   const o = origMap.get(r.id);
-  return !o || r.status !== o.status || (r.text || "").trim() !== o.text.trim() || Boolean((r.user_note || "").trim());
+  return !o || r.status !== o.status || Boolean(r.starred) !== Boolean(o.starred) || (r.text || "").trim() !== o.text.trim() || Boolean((r.user_note || "").trim());
 }
 function isTextEdited(r) {
   const o = origMap.get(r.id);
@@ -630,31 +670,49 @@ function showToast(msg) {
 
 function changedFields(r) {
   const o = origMap.get(r.id);
-  if (!o) return ["status", "text", "user_note"];
+  if (!o) return ["status", "starred", "text", "user_note"];
   const fields = [];
   if (r.status !== o.status) fields.push("status");
+  if (Boolean(r.starred) !== Boolean(o.starred)) fields.push("starred");
   if ((r.text || "").trim() !== o.text.trim()) fields.push("text");
   if ((r.user_note || "").trim()) fields.push("user_note");
   return fields;
 }
 
 function serializeRow(r) {
-  const o = origMap.get(r.id) || { status: "", text: "", note: "" };
+  const o = origMap.get(r.id) || { status: "", text: "", note: "", starred: false };
   const modelNote = o.note || "";
   const userNote = (r.user_note || "").trim();
+  const starred = Boolean(r.starred) && r.status === "keep";
   return {
     id: r.id,
     status: r.status,
+    starred,
     text: r.text,
     note: userNote || modelNote,
     user_note: userNote,
     model_note: modelNote,
     changed_fields: changedFields(r),
-    base: { status: o.status, text: o.text, note: modelNote },
+    base: { status: o.status, starred: Boolean(o.starred), text: o.text, note: modelNote },
+  };
+}
+function serializeCompactItem(r) {
+  const o = origMap.get(r.id) || { note: "" };
+  const modelNote = o.note || "";
+  const userNote = (r.user_note || "").trim();
+  return {
+    id: r.id,
+    status: r.status,
+    starred: Boolean(r.starred) && r.status === "keep",
+    text: r.text,
+    note: userNote || modelNote,
+    user_note: userNote,
+    model_note: modelNote,
   };
 }
 function buildPayload() {
   const changed = rows.filter(isRowModified).map(serializeRow);
+  const starredIds = rows.filter(r => r.starred && r.status === "keep").map(r => r.id);
   const conflicts = rows.filter(r => r.conflict).map(r => ({ id: r.id, conflict: r.conflict }));
   return {
     schema_version: 1,
@@ -664,27 +722,46 @@ function buildPayload() {
     tag_lang: pageMeta.tag_lang || "",
     total: rows.length,
     changed_count: changed.length,
+    starred_count: starredIds.length,
+    starred_ids: starredIds,
     conflict_count: conflicts.length,
     changed,
     conflicts,
+    items: rows.map(serializeCompactItem),
   };
 }
 
 function applySaved(saved) {
   if (!saved || typeof saved !== "object" || !Array.isArray(saved.changed)) return { applied: 0, conflicts: 0 };
-  const sameBatch = !saved.batch || saved.batch === BATCH_ID;
-  const sameVersion = !saved.version || saved.version === SNAPSHOT_VERSION;
+  const sameBatch = !saved.batch || !BATCH_ID || saved.batch === BATCH_ID;
+  const sameVersion = !saved.version || !SNAPSHOT_VERSION || saved.version === SNAPSHOT_VERSION;
   const byId = new Map(saved.changed.map(x => [x.id, x]));
+  const starredSet = new Set(Array.isArray(saved.starred_ids) ? saved.starred_ids : []);
   let applied = 0;
   let conflicts = 0;
 
   for (const r of rows) {
     const s = byId.get(r.id);
-    if (!s) continue;
     const cur = origMap.get(r.id);
     if (!cur) continue;
+    if (!s) {
+      if (starredSet.has(r.id) && !r.starred) {
+        r.starred = true;
+        r.status = "keep";
+        applied++;
+      }
+      continue;
+    }
     const savedBase = s.base || null;
-    const fields = Array.isArray(s.changed_fields) ? s.changed_fields : [];
+    let fields = Array.isArray(s.changed_fields) ? s.changed_fields : null;
+    if (!fields) {
+      // Backward compatibility for legacy decisions.json without changed_fields/starred
+      fields = [];
+      if (s.status && s.status !== cur.status) fields.push("status");
+      if (typeof s.text === "string" && s.text.trim() !== cur.text.trim()) fields.push("text");
+      if (typeof s.user_note === "string" && s.user_note.trim()) fields.push("user_note");
+      if (Boolean(s.starred) !== Boolean(cur.starred)) fields.push("starred");
+    }
     if (!fields.length) continue;
 
     const rowConflicts = {};
@@ -697,6 +774,17 @@ function applySaved(saved) {
           rowConflicts.status = { current: cur.status, saved: s.status, base: "" };
         } else {
           r.status = s.status;
+          applied++;
+        }
+      } else if (f === "starred") {
+        const savedStar = Boolean(s.starred);
+        const baseVal = savedBase && ("starred" in savedBase) ? Boolean(savedBase.starred) : (sameBatch && sameVersion ? Boolean(cur.starred) : null);
+        if (baseVal !== null && baseVal !== Boolean(cur.starred) && savedStar !== Boolean(cur.starred)) {
+          rowConflicts.starred = { current: Boolean(cur.starred), saved: savedStar, base: baseVal };
+        } else if (baseVal === null && !sameBatch && savedStar !== Boolean(cur.starred)) {
+          rowConflicts.starred = { current: Boolean(cur.starred), saved: savedStar, base: false };
+        } else {
+          r.starred = savedStar;
           applied++;
         }
       } else if (f === "text" && typeof s.text === "string") {
@@ -717,6 +805,10 @@ function applySaved(saved) {
         }
       }
     }
+    if (r.starred && r.status !== "keep") {
+      if (fields.includes("starred")) r.status = "keep";
+      else r.starred = false;
+    }
     if (Object.keys(rowConflicts).length) {
       r.conflict = rowConflicts;
       conflicts++;
@@ -730,8 +822,11 @@ function resolveConflict(id, choice) {
   if (!r || !r.conflict) return;
   if (choice === "saved") {
     if (r.conflict.status) r.status = r.conflict.status.saved;
+    if (r.conflict.starred) r.starred = Boolean(r.conflict.starred.saved);
     if (r.conflict.text) r.text = r.conflict.text.saved;
+    if (r.starred) r.status = "keep";
   }
+  if (r.status !== "keep") r.starred = false;
   r.conflict = null;
   renderTagChips();
   renderVocabDock();
@@ -743,9 +838,13 @@ function resolveConflict(id, choice) {
 function updateStatsBar() {
   const pending = rows.filter(x => x.status === "review").length;
   const keepCnt = rows.filter(x => x.status === "keep").length;
+  const starCnt = rows.filter(x => x.starred && x.status === "keep").length;
   const dropCnt = rows.filter(x => x.status === "drop").length;
   const changedCnt = rows.filter(isRowModified).length;
-  $("#stats").textContent = `44.1 kHz 原片 · 共 ${rows.length} 条 · 保留 ${keepCnt} · 待复核 ${pending} · 剔除 ${dropCnt}`;
+  const starPart = starCnt > 0 ? `（精选 ${starCnt}）` : "";
+  $("#stats").textContent = `44.1 kHz 原片 · 共 ${rows.length} 条 · 保留 ${keepCnt}${starPart} · 待复核 ${pending} · 剔除 ${dropCnt}`;
+  const tabStar = $("#tab-star");
+  if (tabStar) tabStar.textContent = starCnt > 0 ? `★ 精选 ${starCnt}` : "★ 精选";
   $("#progress-text").textContent = pending > 0 ? `剩余待复核 ${pending} 条 · 已改 ${changedCnt} 条` : `已改 ${changedCnt} / ${rows.length} 条`;
   const prog = $("#progress");
   prog.max = Math.max(1, rows.length);
@@ -783,10 +882,11 @@ function scheduleSave() {
   }, 220);
 }
 
-const STATUS_NAMES = { "": "全部", review: "待复核", keep: "保留", drop: "剔除", singing: "唱歌", __modified__: "仅看已改" };
+const STATUS_NAMES = { "": "全部", review: "待复核", keep: "保留", __starred__: "精选", drop: "剔除", singing: "唱歌", __modified__: "仅看已改" };
 
 function statusScopedRows() {
   if (curStatus === "__modified__") return rows.filter(isRowModified);
+  if (curStatus === "__starred__") return rows.filter(x => x.starred && x.status === "keep");
   if (curStatus) return rows.filter(x => x.status === curStatus);
   return rows;
 }
@@ -974,6 +1074,7 @@ function updateRowClasses(row) {
   el.classList.toggle("text-edited", isTextEdited(row));
   el.classList.toggle("st-drop", row.status === "drop");
   el.classList.toggle("st-review", row.status === "review");
+  el.classList.toggle("st-star", Boolean(row.starred) && row.status === "keep");
 }
 
 function startLabEdit(id) {
@@ -1070,6 +1171,8 @@ function show() {
   const list = rows.filter(x => {
     if (curStatus === "__modified__") {
       if (!isRowModified(x)) return false;
+    } else if (curStatus === "__starred__") {
+      if (!(x.starred && x.status === "keep")) return false;
     } else if (curStatus && x.status !== curStatus) {
       return false;
     }
@@ -1102,6 +1205,7 @@ function show() {
     if (isTextEdited(row)) cls += " text-edited";
     if (row.status === "drop") cls += " st-drop";
     if (row.status === "review") cls += " st-review";
+    if (row.starred && row.status === "keep") cls += " st-star";
     a.className = cls;
     a.id = "row-" + row.id;
 
@@ -1120,6 +1224,7 @@ function show() {
       <div class="conflict-box">
         <div><strong>检测到复核冲突（当前结果已更新，旧快照也修改了此条）：</strong></div>
         ${row.conflict.status ? `<div>状态：当前 <code>${esc(row.conflict.status.current)}</code> vs 旧人工 <code>${esc(row.conflict.status.saved)}</code></div>` : ""}
+        ${row.conflict.starred ? `<div>精选：当前 <code>${row.conflict.starred.current ? "★ 是" : "否"}</code> vs 旧人工 <code>${row.conflict.starred.saved ? "★ 是" : "否"}</code></div>` : ""}
         ${row.conflict.text ? `<div>文本：当前「${esc(row.conflict.text.current)}」 vs 旧人工「${esc(row.conflict.text.saved)}」</div>` : ""}
         <div class="conflict-actions">
           <button type="button" onclick="resolveConflict('${safeId}', 'current')">保留当前新版</button>
@@ -1150,12 +1255,15 @@ function show() {
         <div class="note-slot">${noteHtml}</div>
       </div>
       <div class="clip-review">
-        <select class="${esc(row.status)}" aria-label="状态 ${esc(row.id)}">
-          <option value="keep">keep · 保留</option>
-          <option value="review">review · 待复核</option>
-          <option value="drop">drop · 剔除</option>
-          <option value="singing">singing · 唱段</option>
-        </select>
+        <div class="select-row">
+          <select class="${esc(row.status)}" aria-label="状态 ${esc(row.id)}">
+            <option value="keep">keep · 保留</option>
+            <option value="review">review · 待复核</option>
+            <option value="drop">drop · 剔除</option>
+            <option value="singing">singing · 唱段</option>
+          </select>
+          <button type="button" class="btn-star${row.starred && row.status === "keep" ? " on" : ""}" aria-label="精选 ${esc(row.id)}" aria-pressed="${row.starred && row.status === "keep" ? "true" : "false"}" title="${row.starred && row.status === "keep" ? "取消精选" : "设为精选（权威样本，自动置为保留）"}">${row.starred && row.status === "keep" ? "★" : "☆"}</button>
+        </div>
         <div class="quick-row">
           <button class="btn-keep${row.status === "keep" ? " on" : ""}">保留</button>
           <button class="btn-drop${row.status === "drop" ? " on" : ""}">剔除</button>
@@ -1165,15 +1273,26 @@ function show() {
 
     const sel = a.querySelector("select");
     sel.value = row.status;
+    const bs = a.querySelector(".btn-star");
     const bk = a.querySelector(".btn-keep");
     const bd = a.querySelector(".btn-drop");
     const noteSlot = a.querySelector(".note-slot");
 
+    const syncStarBtn = () => {
+      const on = Boolean(row.starred) && row.status === "keep";
+      bs.className = "btn-star" + (on ? " on" : "");
+      bs.setAttribute("aria-pressed", on ? "true" : "false");
+      bs.title = on ? "取消精选" : "设为精选（权威样本，自动置为保留）";
+      bs.textContent = on ? "★" : "☆";
+    };
+
     const setSt = (nv) => {
       if (a.querySelector(".lab-textarea")) finishLabEdit(row.id, true);
       row.status = sel.value = sel.className = nv;
+      if (nv !== "keep") row.starred = false;
       bk.className = "btn-keep" + (nv === "keep" ? " on" : "");
       bd.className = "btn-drop" + (nv === "drop" ? " on" : "");
+      syncStarBtn();
       if ((nv === "drop" || nv === "review") && !noteSlot.querySelector("input")) {
         noteSlot.innerHTML = buildNoteInputHtml(row);
       }
@@ -1182,8 +1301,23 @@ function show() {
       scheduleSave();
     };
     sel.onchange = () => setSt(sel.value);
+    bs.onmousedown = e => e.preventDefault();
     bk.onmousedown = e => e.preventDefault();
     bd.onmousedown = e => e.preventDefault();
+    bs.onclick = () => {
+      if (a.querySelector(".lab-textarea")) finishLabEdit(row.id, true);
+      const next = !(row.starred && row.status === "keep");
+      row.starred = next;
+      if (next && row.status !== "keep") {
+        row.status = sel.value = sel.className = "keep";
+        bk.className = "btn-keep on";
+        bd.className = "btn-drop";
+      }
+      syncStarBtn();
+      updateRowClasses(row);
+      renderTagChips();
+      scheduleSave();
+    };
     bk.onclick = () => setSt("keep");
     bd.onclick = () => setSt("drop");
 

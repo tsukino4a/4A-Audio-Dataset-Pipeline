@@ -244,7 +244,7 @@ id（输入编号）, description（1–2 句中文声学听感摘要，如有�
 <a id="manual-review"></a>
 ## 五-C、人工复核
 
-`final/review.csv` 只收录 `status=review` 的条目。用 `final/review.html` 对照备注试听 44.1 kHz 原片，例如核实听不清的片段、难以判断的切口或按标签抽查情绪归类。页面包含全批全部条目并默认展示「全部」，可按状态 Tab（`待复核` / `保留` / `剔除` / `唱歌` / `仅看已改`）或顶部标签分类筛选。
+`final/review.csv` 只收录 `status=review` 的条目。用 `final/review.html` 对照备注试听 44.1 kHz 原片，例如核实听不清的片段、难以判断的切口或按标签抽查情绪归类。页面包含全批全部条目并默认展示「全部」，可按状态 Tab（`待复核` / `保留` / `★ 精选` / `剔除` / `唱段` / `仅看已改`）或顶部标签分类筛选。其中点击右侧星标 `☆/★` 可将高质量条目设为**精选**（`starred: true`，自动联动置为 `keep`；改回非 `keep` 状态自动取消），代表人工核定的**绝对权威样本**（优先级高于普通 `keep`），用于收集完美数据集、优先保送训练或挑选固定参考音。
 
 需要用户在浏览器直接修改状态或文本并自动写回项目固定路径时，用 `scripts/review_server.py` 启动轻量本地服务，并在**项目最外层 `<PROJECT>\` 生成按批次区分的一键双击启动脚本**（如 `<PROJECT>\启动复核台_<batch>.bat`，单批项目可简写 `<PROJECT>\启动复核台.bat`），方便用户后续随时双击接着审：
 
@@ -255,11 +255,18 @@ python "<SKILL>/scripts/review_server.py" `
   --save "$Work/final/decisions.json" `
   --write-launcher "<PROJECT>/启动复核台_<batch>.bat"
 
-# 复核完成后按批次校验合并并导出（保留 $Work/final 原始快照不变）
+# 复核完成后按批次校验合并并导出全部 keep（保留 $Work/final 原始快照不变，summary.jsonl 透传 starred 字段）
 python "<SKILL>/scripts/annotation_queue.py" export `
   --work "$Work" `
   --decisions "$Work/final/decisions.json" `
   --output "<PROJECT>/datasets/tts"
+
+# 仅导出人工标星的「★ 精选」权威子集（完美数据集）
+python "<SKILL>/scripts/annotation_queue.py" export `
+  --work "$Work" `
+  --decisions "$Work/final/decisions.json" `
+  --starred-only `
+  --output "<PROJECT>/datasets/tts_starred"
 ```
 
 - 歌声复核页（`work/singing_qa/<batch>/review.html`）同样可用 `scripts/review_server.py --page ... --save "$Batch/decisions.json" --write-launcher "<PROJECT>/启动歌声复核台_<batch>.bat"` 启动并在项目最外层生成快捷入口（只需生成 `.bat` 不立刻拉起时加 `--only-launcher`）。
@@ -267,7 +274,7 @@ python "<SKILL>/scripts/annotation_queue.py" export `
 
 语音 B 在验收时将 `cut=head/tail/both` 或 `speaker=mixed/other` 直接归为 `drop`，即使同时填了 `review`。若说话人或切口为 `uncertain` 且没有已确认的质量问题，归为 `review`。置信度只作记录，声纹沿用标注前的筛选结果。
 
-仅 `keep` 导出训练用 WAV 和 LAB。英文行内标签原样保留，由脚本统计频次。回收唱段见[歌声规范 S5.4](singing.md)。
+仅 `keep` 导出训练用 WAV 和 LAB（传 `--starred-only` 时仅导出 `starred=true` 的精选权威子集；全量导出时 `summary.jsonl` 也会保留 `starred: true` 供下游优先采纳）。英文行内标签原样保留，由脚本统计频次。回收唱段见[歌声规范 S5.4](singing.md)。
 
 ---
 

@@ -40,7 +40,7 @@ description: "仅在用户点名 4A-Audio-Dataset-Pipeline 或输入 $4A-Audio-D
 | 5. 切片 | 用 `segment_vocals.py` 按换人边界分区，内存中整场对齐响度，再按自然停顿两轮切片。禁止硬切、拼接或改写母版。保留 `review_long` 待复核。 |
 | 6. 声纹 | 单目标任务切片完成后优先复用兼容声纹库或指定参考。缺库且未指定参考时，默认由能听音的多模态子 Agent [自行选片建库](references/preprocessing.md#voiceprint-refs)，无需用户挑片。用 `voiceprint` 提取向量，`screen_voiceprints.py` 预览后 `--apply` 隔离疑似外人。 |
 | 7. 标注 | 按训练目标选档位，按需提供声学信息。A 批量纯转写优先 Qwen Audio 3.1 ASR Flash，也可直接用 GPT-6.3 Astra、Gemini 4 Neon 或更强的音频多模态模型。B 用同一个多模态模型一次输出英文行内标签、逐字转写和中文听感描述。用 `annotation_queue.py` 分包和校验。B 预扫静音谷，英文标签按原文保留。 |
-| 8. 交付 | 队列 `finalize` 汇总并生成离线复核页（保留 `final/results.jsonl` 只读快照），人工复核结果用 `apply-decisions` / `export --decisions` 按批次校验合并导出成对 WAV、唯一标准 LAB 和清单。`converge_tags.py stats` 统计标签，`organize` 默认按情绪复制归档（保留原成品清单）。需要跨包一致性提纯或对笑声等大桶二次细分时，按[同桶提纯与二次细分](references/refinement.md)先用 `scripts/prototype_picker.py` 预筛并挑定固定声音原型。导入人工复核工具时按标注规范保护原有 LAB 和人工状态。 |
+| 8. 交付 | 队列 `finalize` 汇总并生成离线复核页（保留 `final/results.jsonl` 只读快照），人工复核支持标记 `★ 精选`（`starred=true`，优先级高于普通 `keep` 的绝对权威样本），结果用 `apply-decisions` / `export --decisions` 按批次校验合并导出成对 WAV、唯一标准 LAB 和清单（默认导全部 `keep` 并透传 `starred`，加 `--starred-only` 仅导精选集）。`converge_tags.py stats` 统计标签，`organize` 默认按情绪复制归档（保留原成品清单）。需要跨包一致性提纯或对笑声等大桶二次细分时，按[同桶提纯与二次细分](references/refinement.md)先用 `scripts/prototype_picker.py` 预筛并挑定固定声音原型。导入人工复核工具时按标注规范保护原有 LAB 和人工状态。 |
 
 仅当明确要求回收唱段时，用 `converge_tags.py locate-singing` 回溯原时间轴，再按歌声规范 S5.4 处理。默认只标记 `status="singing"` 并排除出 TTS。需要从 TTS 派生抗噪 ASR 集时，读[派生规范](references/asr_derivation.md)，按需运行 `derive_asr_dataset.py extract-bg`，编排 `plan.jsonl` 后用 `build` 生成数据。
 

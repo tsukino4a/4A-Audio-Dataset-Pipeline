@@ -356,6 +356,7 @@ def execute(args):
                     dest,
                     decisions=decisions,
                     allow_unreviewed=bool(getattr(args, "allow_unreviewed", False)),
+                    starred_only=bool(getattr(args, "starred_only", False)),
                 )
                 publish(dest, target)
             return report
@@ -392,6 +393,8 @@ def main():
             sub.add_argument("--output", type=Path, required=True)
         if name == "export":
             sub.add_argument("--decisions", type=Path, default=None, help="Batch-checked speech review decisions.json")
+            sub.add_argument("--starred-only", action="store_true",
+                             help="Export only human-starred authoritative clips (starred=true)")
             sub.add_argument("--allow-unreviewed", action="store_true",
                              help="Allow exporting transcribed-only ASR rows without audio review")
         if name == "apply-decisions":
