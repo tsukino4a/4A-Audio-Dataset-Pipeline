@@ -184,11 +184,13 @@ python $Pipeline review --work $Batch --results $Results
 # 拉起歌声复核页并在项目最外层生成按批次区分的一键启动脚本，实时写入固定 $Batch/decisions.json（关页面或点「✓ 完成并关闭」自动退出）
 python "<SKILL>/scripts/review_server.py" --page "$Batch/review.html" --save "$Batch/decisions.json" --write-launcher "<PROJECT>/启动歌声复核台_<batch>.bat"
 python $Pipeline export --work $Batch --results $Results --decisions "$Batch/decisions.json" --output '<PROJECT>/datasets/singing'
+# 仅导出人工标星的「★ 精选」权威子集
+python $Pipeline export --work $Batch --results $Results --decisions "$Batch/decisions.json" --starred-only --output '<PROJECT>/datasets/singing_starred'
 ```
 
 - 队列使用 `finalize` 后的唯一汇总结果（`--results` 也可一次传多个分包结果）。脚本核对索引、原音与缓存哈希、工单、ID 全覆盖、重复项和字段约束。两次调用使用同一组结果。
-- 推荐用 `scripts/review_server.py --page "$Batch/review.html" --save "$Batch/decisions.json" --write-launcher "<PROJECT>/启动歌声复核台.bat"` 拉起本地复核页，并在项目最外层 `<PROJECT>\` 生成一键双击入口（44.1 kHz 原片、按问题/分组筛选、SVS 单框点击改歌词，每改一条自动直写固定 `decisions.json`，点右上角「✓ 完成并关闭」或关页面 6 秒后服务与窗口自动退出；离线直接双击打开 HTML 时亦可点击“下载复核结果”兜底）。若已明确接受全部合规 `keep`，用 `--confirm-keeps` 替代 `--decisions <路径>`。
-- 仅最终 `keep` 进入新的成品目录，`wavs/` 内为 44.1 kHz 单声道 PCM16 WAV，SVS 附同名纯歌词 LAB。`summary.json` 记录时长、哈希、相对路径和排除统计。原切片、初稿和已有成品保留。
+- 推荐用 `scripts/review_server.py --page "$Batch/review.html" --save "$Batch/decisions.json" --write-launcher "<PROJECT>/启动歌声复核台.bat"` 拉起本地复核页，并在项目最外层 `<PROJECT>\` 生成一键双击入口（44.1 kHz 原片、按问题/分组筛选、支持 `☆/★` 标记「★ 精选」权威样本、SVS 单框点击改歌词，每改一条自动直写固定 `decisions.json`，点右上角「✓ 完成并关闭」或关页面 6 秒后服务与窗口自动退出；离线直接双击打开 HTML 时亦可点击“下载复核结果”兜底）。若已明确接受全部合规 `keep`，用 `--confirm-keeps` 替代 `--decisions <路径>`。
+- 仅最终 `keep` 进入新的成品目录（传 `--starred-only` 时仅导出 `starred=true` 的精选权威子集），`wavs/` 内为 44.1 kHz 单声道 PCM16 WAV，SVS 附同名纯歌词 LAB。`summary.json` 记录时长、哈希、相对路径、`starred` 标记和排除统计。原切片、初稿和已有成品保留。
 
 #### 从语音素材回收唱段
 

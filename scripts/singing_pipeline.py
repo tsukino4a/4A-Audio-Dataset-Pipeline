@@ -409,8 +409,9 @@ def export(args):
         for cid, row in rows.items():
             decision = decisions.get(cid, row)
             status = decision["status"]
+            starred = bool(decision.get("starred", False)) and status == "keep"
             check(status in {"keep", "review", "drop"}, f"Invalid final status: {cid}")
-            if status != "keep":
+            if status != "keep" or (args.starred_only and not starred):
                 excluded.append(dict(id=cid, status=status))
                 continue
             clip = manifest["clips"][cid]
@@ -423,16 +424,20 @@ def export(args):
                 sf.write(dst, samples, 44100, subtype="PCM_16")
             wav_check(dst, frames=clip["frames"])
             record = dict(id=cid, audio="wavs/" + dst.name, frames=clip["frames"],
-                          sha256=sha256_file(dst), original_status=row["status"])
+                          sha256=sha256_file(dst), original_status=row["status"], starred=starred)
             if manifest["mode"] == "svs":
                 text = lyric(decision.get("lyrics", jobs[cid]["lyrics"]))
                 write(dst.with_suffix(".lab"), text + "\n")
                 record["lab"] = "wavs/" + cid + ".lab"
             kept.append(record)
-        check(kept, "No approved clips to export")
-        save(release / "summary.json", dict(mode=manifest["mode"], sample_rate=44100,
-             count=len(kept), duration_seconds=sum(r["frames"] for r in kept)/44100,
-             batch=token, clips=kept, excluded=excluded, prescreened=len(manifest["clips"])-len(jobs)))
+        check(kept, "No approved clips to export" if not args.starred_only else "No starred clips to export")
+        summary = dict(mode=manifest["mode"], sample_rate=44100, count=len(kept),
+                       duration_seconds=sum(r["frames"] for r in kept)/44100, batch=token,
+                       starred_exported=sum(1 for r in kept if r["starred"]),
+                       clips=kept, excluded=excluded, prescreened=len(manifest["clips"])-len(jobs))
+        if args.starred_only:
+            summary["starred_only"] = True
+        save(release / "summary.json", summary)
         publish(release, target)
     print(f"Exported {len(kept)} clips to {target}")
 
@@ -479,6 +484,7 @@ def main():
         p = command(name, fn, desc)
         p.add_argument("--results", nargs="+", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)
+    p.add_argument("--starred-only", action="store_true", help="Export only human-starred authoritative clips (starred=true)")
     approval = p.add_mutually_exclusive_group(required=True)
     approval.add_argument("--decisions", type=Path, help="Reviewed decisions.json")
     approval.add_argument("--confirm-keeps", action="store_true", help="Explicitly accept clean keeps only")

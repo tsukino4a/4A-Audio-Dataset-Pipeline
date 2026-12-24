@@ -134,6 +134,9 @@
   }
   .filter-tabs button { border: 0; background: transparent; color: #8995a6; padding: 5px 10px; font-size: 12px; }
   .filter-tabs button.active { background: #2c333b; color: #d4f3e5; font-weight: 600; }
+  .filter-tabs button.tab-star { color: #b59d6d; }
+  .filter-tabs button.tab-star:hover { color: #ebd08c; }
+  .filter-tabs button.tab-star.active { background: #352b18; color: #f4cd74; }
   #find { width: 195px; }
   .queue-btn { background: #23332c; border-color: #3d554b; color: #a6cbbb; }
   .queue-btn:hover { background: #2e453b; border-color: #5a7f6f; }
@@ -223,6 +226,16 @@
     border-color: #5c4928;
     box-shadow: inset 3px 0 #d9a047;
   }
+  article.audio-row.st-star {
+    border-color: #6a562d;
+    box-shadow: inset 3px 0 #e5b75c;
+    background: #1b1914;
+  }
+  article.audio-row.st-star.playing {
+    border-color: #8c7036;
+    box-shadow: inset 3px 0 #f4cd74;
+    background: #201e17;
+  }
 
   .clip-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .clip-heading { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
@@ -305,7 +318,28 @@
   .desc-line { font-size: 12px; color: #8c98a8; line-height: 1.5; }
 
   .clip-review { display: flex; flex-direction: column; gap: 7px; align-items: stretch; justify-content: center; }
-  .clip-review select { width: 100%; font-weight: 600; }
+  .select-row { display: flex; gap: 6px; align-items: stretch; }
+  .select-row select { flex: 1; min-width: 0; font-weight: 600; }
+  .btn-star {
+    width: 34px;
+    flex: 0 0 34px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    line-height: 1;
+    background: #1d2129;
+    border-color: #2f3642;
+    color: #6e7b8d;
+  }
+  .btn-star:hover { background: #2b271c; border-color: #6b562e; color: #e6c373; }
+  .btn-star.on {
+    background: #382c16;
+    border-color: #c89a3e;
+    color: #f4cd74;
+    box-shadow: 0 0 0 1px #e5b75c33;
+  }
+  .btn-star.on:hover { background: #47371b; border-color: #e5b75c; color: #ffe093; }
   select.keep { color: #84e0bc; border-color: #35594c; }
   select.drop { color: #e29f8b; border-color: #64443f; }
   select.review { color: #e2be7d; border-color: #594728; }
@@ -384,6 +418,7 @@
         <button data-f="">全部</button>
         <button data-f="review">待复核</button>
         <button data-f="keep">保留</button>
+        <button data-f="__starred__" class="tab-star" id="tab-star">★ 精选</button>
         <button data-f="drop">剔除</button>
         <button data-f="__modified__">仅看已改</button>
       </div>
@@ -433,7 +468,8 @@ const IS_SERVER = location.protocol === "http:" || location.protocol === "https:
 const items = data.items || [];
 const labels = { keep: "keep · 保留", review: "review · 待复核", drop: "drop · 剔除" };
 const key = "qa-" + data.batch;
-const origMap = new Map(items.map(x => [x.id, { status: x.status, lyrics: x.lyrics || "" }]));
+items.forEach(x => { x.starred = Boolean(x.starred) && x.status === "keep"; });
+const origMap = new Map(items.map(x => [x.id, { status: x.status, lyrics: x.lyrics || "", starred: Boolean(x.starred) }]));
 const itemById = new Map(items.map(x => [x.id, x]));
 
 let curFilter = "";
@@ -464,22 +500,31 @@ function showToast(msg) {
 }
 function isModified(x) {
   const o = origMap.get(x.id);
-  return !o || x.status !== o.status || (data.mode === "svs" && (x.lyrics || "").trim() !== o.lyrics.trim());
+  return !o || x.status !== o.status || Boolean(x.starred) !== Boolean(o.starred) || (data.mode === "svs" && (x.lyrics || "").trim() !== o.lyrics.trim());
 }
 function isLyricsEdited(x) {
   const o = origMap.get(x.id);
   return data.mode === "svs" && !!o && (x.lyrics || "").trim() !== o.lyrics.trim();
 }
 function decisions() {
+  const starredIds = items.filter(x => x.starred && x.status === "keep").map(x => x.id);
   return {
     batch: data.batch,
-    items: items.map(({ id, status, lyrics }) => data.mode === "svs" ? { id, status, lyrics } : { id, status }),
+    starred_count: starredIds.length,
+    starred_ids: starredIds,
+    items: items.map(({ id, status, starred, lyrics }) => {
+      const row = { id, status, starred: Boolean(starred) && status === "keep" };
+      if (data.mode === "svs") row.lyrics = lyrics;
+      return row;
+    }),
   };
 }
 function applyPrior(prior) {
   if (prior?.batch === data.batch && Array.isArray(prior.items) && prior.items.length === items.length && prior.items.every((v, i) => v.id === items[i].id)) {
+    const starredSet = new Set(Array.isArray(prior.starred_ids) ? prior.starred_ids : []);
     prior.items.forEach((v, i) => {
       items[i].status = v.status;
+      items[i].starred = (Boolean(v.starred) || starredSet.has(v.id)) && v.status === "keep";
       if (data.mode === "svs" && typeof v.lyrics === "string") items[i].lyrics = v.lyrics;
     });
   }
@@ -488,9 +533,13 @@ function applyPrior(prior) {
 function stats() {
   const pending = items.filter(x => x.status === "review").length;
   const keepCnt = items.filter(x => x.status === "keep").length;
+  const starCnt = items.filter(x => x.starred && x.status === "keep").length;
   const dropCnt = items.filter(x => x.status === "drop").length;
   const modCnt = items.filter(isModified).length;
-  $("#stats").textContent = `${data.mode.toUpperCase()} · 44.1 kHz · 共 ${items.length} 条 · 保留 ${keepCnt} · 待复核 ${pending} · 剔除 ${dropCnt}`;
+  const starPart = starCnt > 0 ? `（精选 ${starCnt}）` : "";
+  $("#stats").textContent = `${data.mode.toUpperCase()} · 44.1 kHz · 共 ${items.length} 条 · 保留 ${keepCnt}${starPart} · 待复核 ${pending} · 剔除 ${dropCnt}`;
+  const tabStar = $("#tab-star");
+  if (tabStar) tabStar.textContent = starCnt > 0 ? `★ 精选 ${starCnt}` : "★ 精选";
   $("#progress-text").textContent = pending > 0 ? `剩余待复核 ${pending} 条 · 已改 ${modCnt} 条` : `已改 ${modCnt} / ${items.length} 条`;
   const prog = $("#progress");
   prog.max = Math.max(1, items.length);
@@ -531,10 +580,11 @@ function update() {
   }, 220);
 }
 
-const FILTER_NAMES = { "": "全部", review: "待复核", keep: "保留", drop: "剔除", __modified__: "仅看已改" };
+const FILTER_NAMES = { "": "全部", review: "待复核", keep: "保留", __starred__: "精选", drop: "剔除", __modified__: "仅看已改" };
 
 function statusScopedItems() {
   if (curFilter === "__modified__") return items.filter(isModified);
+  if (curFilter === "__starred__") return items.filter(x => x.starred && x.status === "keep");
   if (curFilter) return items.filter(x => x.status === curFilter);
   return items;
 }
@@ -670,6 +720,7 @@ function updateCardClasses(x) {
   el.classList.toggle("text-edited", isLyricsEdited(x));
   el.classList.toggle("st-drop", x.status === "drop");
   el.classList.toggle("st-review", x.status === "review");
+  el.classList.toggle("st-star", Boolean(x.starred) && x.status === "keep");
 }
 
 function startLyricsEdit(id) {
@@ -733,6 +784,8 @@ function render() {
   const list = items.filter(x => {
     if (curFilter === "__modified__") {
       if (!isModified(x)) return false;
+    } else if (curFilter === "__starred__") {
+      if (!(x.starred && x.status === "keep")) return false;
     } else if (curFilter && x.status !== curFilter) {
       return false;
     }
@@ -769,6 +822,7 @@ function render() {
     if (isLyricsEdited(x)) cls += " text-edited";
     if (x.status === "drop") cls += " st-drop";
     if (x.status === "review") cls += " st-review";
+    if (x.starred && x.status === "keep") cls += " st-star";
     card.className = cls;
     card.id = "sing-" + x.id;
 
@@ -796,11 +850,14 @@ function render() {
         ${noteHtml}
       </div>
       <div class="clip-review">
-        <select class="${esc(x.status)}" aria-label="处理 ${esc(x.id)}">
-          <option value="keep">${labels.keep}</option>
-          <option value="review">${labels.review}</option>
-          <option value="drop">${labels.drop}</option>
-        </select>
+        <div class="select-row">
+          <select class="${esc(x.status)}" aria-label="处理 ${esc(x.id)}">
+            <option value="keep">${labels.keep}</option>
+            <option value="review">${labels.review}</option>
+            <option value="drop">${labels.drop}</option>
+          </select>
+          <button type="button" class="btn-star${x.starred && x.status === "keep" ? " on" : ""}" aria-label="精选 ${esc(x.id)}" aria-pressed="${x.starred && x.status === "keep" ? "true" : "false"}" title="${x.starred && x.status === "keep" ? "取消精选" : "设为精选（权威样本，自动置为保留）"}">${x.starred && x.status === "keep" ? "★" : "☆"}</button>
+        </div>
         <div class="quick-row">
           <button class="btn-keep${x.status === "keep" ? " on" : ""}">保留</button>
           <button class="btn-drop${x.status === "drop" ? " on" : ""}">剔除</button>
@@ -810,20 +867,45 @@ function render() {
 
     const sel = card.querySelector("select");
     sel.value = x.status;
+    const bs = card.querySelector(".btn-star");
     const bk = card.querySelector(".btn-keep");
     const bd = card.querySelector(".btn-drop");
+    const syncStarBtn = () => {
+      const on = Boolean(x.starred) && x.status === "keep";
+      bs.className = "btn-star" + (on ? " on" : "");
+      bs.setAttribute("aria-pressed", on ? "true" : "false");
+      bs.title = on ? "取消精选" : "设为精选（权威样本，自动置为保留）";
+      bs.textContent = on ? "★" : "☆";
+    };
     const setSt = (nv) => {
       if (card.querySelector(".lab-textarea")) finishLyricsEdit(x.id, true);
       x.status = sel.value = sel.className = nv;
+      if (nv !== "keep") x.starred = false;
       bk.className = "btn-keep" + (nv === "keep" ? " on" : "");
       bd.className = "btn-drop" + (nv === "drop" ? " on" : "");
+      syncStarBtn();
       updateCardClasses(x);
       renderChips();
       update();
     };
     sel.onchange = () => setSt(sel.value);
+    bs.onmousedown = e => e.preventDefault();
     bk.onmousedown = e => e.preventDefault();
     bd.onmousedown = e => e.preventDefault();
+    bs.onclick = () => {
+      if (card.querySelector(".lab-textarea")) finishLyricsEdit(x.id, true);
+      const next = !(x.starred && x.status === "keep");
+      x.starred = next;
+      if (next && x.status !== "keep") {
+        x.status = sel.value = sel.className = "keep";
+        bk.className = "btn-keep on";
+        bd.className = "btn-drop";
+      }
+      syncStarBtn();
+      updateCardClasses(x);
+      renderChips();
+      update();
+    };
     bk.onclick = () => setSt("keep");
     bd.onclick = () => setSt("drop");
 
