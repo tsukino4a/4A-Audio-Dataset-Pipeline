@@ -65,7 +65,7 @@ description: "仅在用户点名 4A-Audio-Dataset-Pipeline 或输入 $4A-Audio-D
 ├── preprocessed/       # 2. 共享 44.1 kHz 人声母版、排除表与候选切片池
 │   └── <素材目录>/      #    语音：clips/ + clips_index.json；歌声：singing/{clips/, clips_index.json, *_markers.csv}
 ├── voiceprints/        # 3. 可复用的说话人/歌手声纹参考库（按需生成）
-├── work/               # 4. 全部中间过程与复核文件（交付后可整体归档或删除）
+├── work/               # 4. 全部中间过程与复核文件（见清理规范；保留复核资产可随时重导）
 │   ├── singing_screen/      # 歌声 S2 分离前重叠筛查与 16 kHz 试听探针
 │   ├── tts_annotation/      # 语音打标 16 kHz 缓存、分包、results.jsonl、review.csv 与 44.1 kHz 复核页
 │   ├── singing_from_tts/    # 语音唱段回溯、去混响母版与重切结果
@@ -78,3 +78,5 @@ description: "仅在用户点名 4A-Audio-Dataset-Pipeline 或输入 $4A-Audio-D
     ├── singing/             # wavs/ (44.1k PCM16 .wav；SVS 附纯歌词 .lab) + summary.json
     └── asr/                 # wavs/ (16k PCM16 .wav + 可选 .lab) + train.jsonl + eval.jsonl + summary.json
 ```
+
+**中间文件清理提醒（默认不执行）**：人声分离副本与 16 kHz 分包缓存体积较大，但**严禁未经同意自动删除**。仅在预处理完成、打标/质检 `finalize` 完成或交付完成等收口节点，简要报出可释放空间并询问用户；获得明确同意范围后，按[清理规范](references/cleanup.md)执行前置校验、清理与复核台回归核验。
