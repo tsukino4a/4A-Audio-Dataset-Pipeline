@@ -101,15 +101,17 @@
 
 ### 启动挑选前端命令
 
+`prototype_picker.py --input` 支持**零拷贝直读复核库**（直接传入 `work/tts_annotation/<batch>/final` 目录或其中的 `review.html` / `summary.csv` / `results.jsonl`，自动叠加同目录 `decisions.json` 并直读 `preprocessed/` 原音频，**严禁为了跑原型挑选复制整批 WAV 副本**）；也兼容已导出的 `datasets/tts` 目录。
+
 ```powershell
-# 默认不传 --tags，自动列出全部桶（默认 --min-bucket-size 1，让极少样本的误标小桶也能在页面里一键标为「整桶转 review」或「整桶 drop」）
+# 推荐：零拷贝直读复核库（自动叠加 decisions.json，直接引用 preprocessed/ 原音）
 & "<AUDIO_PYTHON>" "<SKILL>/scripts/prototype_picker.py" `
-  --input "<PROJECT>/datasets/tts" `
+  --input "<PROJECT>/work/tts_annotation/<batch>/final" `
   --output "<PROJECT>/work/prototypes" `
   --per-bucket 20 `
   --write-launcher "<PROJECT>/启动原型挑选台.bat"
 
-# 仅针对指定标签（如笑声细分或核心情绪），或先离线预筛不启服务
+# 也支持已导出的 datasets/tts，并可按需指定标签子集（如笑声细分或核心情绪）
 & "<AUDIO_PYTHON>" "<SKILL>/scripts/prototype_picker.py" `
   --input "<PROJECT>/datasets/tts" `
   --output "<PROJECT>/work/prototypes" `

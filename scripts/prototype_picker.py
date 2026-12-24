@@ -8,6 +8,7 @@ plus Top-12 closest-to-median neutral candidates.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -35,6 +36,7 @@ HTML_TEMPLATE = SKILL_ROOT / "assets" / "prototype_picker.html"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import converge_tags as ct  # noqa: E402
+import review_server as rs  # noqa: E402
 
 TAG_RE = re.compile(r"\[([^\[\]\r\n]+)\]")
 
@@ -155,42 +157,147 @@ def load_metadata_map(input_path: Path) -> dict[str, dict]:
     return meta
 
 
-def scan_clips(input_path: Path, recursive: bool) -> tuple[list[dict], Counter]:
-    wav_root = input_path / "wavs" if (input_path / "wavs").is_dir() else input_path
-    meta_map = load_metadata_map(input_path)
-    wavs = sorted(wav_root.rglob("*.wav") if recursive else wav_root.glob("*.wav"))
+def _build_wav_index(audio_dir: Path | None, start: Path) -> dict[str, Path]:
+    root = audio_dir.resolve() if audio_dir is not None else next(
+        (p / "preprocessed" for p in (start, *start.parents) if (p / "preprocessed").is_dir()), None
+    )
+    if root is None or not root.is_dir():
+        return {}
+    index: dict[str, Path] = {}
+    for w in root.rglob("*.wav"):
+        if w.name.endswith(("_vocal.wav", "_singing_clean.wav")):
+            continue
+        if w.stem not in index or w.parent.name == "clips":
+            index[w.stem] = w
+    return index
 
+
+def _read_raw_records(path: Path) -> list[dict]:
+    suf = path.suffix.lower()
+    if suf == ".html":
+        m = rs.DATA_SCRIPT_RE.search(path.read_text(encoding="utf-8", errors="replace"))
+        payload = json.loads(m.group(2)) if m else []
+        return payload.get("items", []) if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+    if suf == ".csv":
+        with path.open("r", encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+    if suf == ".json":
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        return payload.get("items", []) if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+    return [json.loads(l) for l in path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if l.strip()]
+
+
+def _load_decisions_overlay(path: Path) -> dict[str, dict]:
+    if not path.is_file():
+        return {}
+    saved = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(saved, dict):
+        return {}
+    out = {str(e["id"]): dict(e) for e in (saved.get("items") or []) if isinstance(e, dict) and e.get("id")}
+    for e in (saved.get("changed") or []):
+        if isinstance(e, dict) and e.get("id"):
+            out.setdefault(str(e["id"]), {}).update(e)
+    for cid in (saved.get("starred_ids") or []):
+        if cid:
+            out.setdefault(str(cid), {"id": str(cid)}).update(starred=True, status="keep")
+    return out
+
+
+def _unquote_csv(val) -> str:
+    s = str(val or "").strip()
+    return s[1:] if len(s) > 1 and s[0] == "'" and s[1] in ("=", "+", "-", "@") else s
+
+
+def _iter_source_items(
+    input_path: Path, recursive: bool, decisions: Path | None, audio_dir: Path | None
+):
+    """Yield unified (cid, wav_path, text, status, starred, seconds, meta) from WAV+LAB or review pool."""
+    # 1. Classic WAV+LAB directory mode (e.g. datasets/tts)
+    if input_path.is_dir():
+        wav_root = input_path / "wavs" if (input_path / "wavs").is_dir() else input_path
+        wavs = [w for w in sorted(wav_root.rglob("*.wav") if recursive else wav_root.glob("*.wav")) if w.with_suffix(".lab").is_file()]
+        if wavs:
+            meta_map = load_metadata_map(input_path)
+            for w in wavs:
+                m = meta_map.get(w.stem, {})
+                text = w.with_suffix(".lab").read_text(encoding="utf-8-sig", errors="replace").strip()
+                yield w.stem, w, text, str(m.get("status", "keep")), bool(m.get("starred", False)), None, m
+            return
+
+    # 2. Zero-copy review-pool mode (review.html / summary.csv / results.jsonl / decisions.json)
+    base_dir = input_path.parent if input_path.is_file() else input_path
+    src_file = input_path if input_path.is_file() else next(
+        (base_dir / n for n in ("review.html", "summary.csv", "results.jsonl", "summary.jsonl") if (base_dir / n).is_file()),
+        None,
+    )
+    if src_file is None:
+        return
+    meta_map = load_metadata_map(base_dir)
+    dec_overlay = _load_decisions_overlay(decisions.resolve() if decisions else base_dir / "decisions.json")
+    wav_index: dict[str, Path] | None = None
+
+    for raw in _read_raw_records(src_file):
+        if not isinstance(raw, dict):
+            continue
+        cid = _unquote_csv(raw.get("id"))
+        if not cid:
+            continue
+        ex = meta_map.get(cid, {})
+        ov = dec_overlay.get(cid, {})
+        status = str(ov.get("status") or raw.get("status") or ex.get("status") or "keep").strip()
+        starred = bool(ov["starred"]) if "starred" in ov else str(raw.get("starred", ex.get("starred", ""))).strip().lower() in ("true", "1", "yes")
+        if starred and status != "keep":
+            status = "keep"
+        text = (ov.get("text") if isinstance(ov.get("text"), str) and ov["text"].strip() else None) or _unquote_csv(
+            raw.get("text") or raw.get("annotated_text") or ex.get("annotated_text") or raw.get("asr")
+        )
+        raw_url = str(raw.get("url") or raw.get("audio") or ex.get("audio") or "").strip()
+        w = Path(raw_url) if raw_url and Path(raw_url).is_absolute() and Path(raw_url).is_file() else rs._resolve_audio_url(raw_url, base_dir)
+        if w is None:
+            if wav_index is None:
+                wav_index = _build_wav_index(audio_dir, base_dir)
+            w = wav_index.get(cid)
+        if w is None or not w.is_file():
+            continue
+        meta = {k: str(raw.get(k) or ex.get(k) or "").strip() for k in ("intensity", "confidence", "description")}
+        yield cid, w, text.strip(), status, starred, raw.get("seconds"), meta
+
+
+def scan_clips(
+    input_path: Path,
+    recursive: bool,
+    *,
+    decisions: Path | None = None,
+    audio_dir: Path | None = None,
+    include_review: bool = False,
+) -> tuple[list[dict], Counter]:
     all_clips: list[dict] = []
     total_tag_counts = Counter()
     seen_ids = set()
 
-    for w in wavs:
-        lab = w.with_suffix(".lab")
-        if not lab.is_file():
+    for cid, w, text, status, starred, hint_sec, m in _iter_source_items(input_path, recursive, decisions, audio_dir):
+        if not text or status in ("drop", "singing") or (status == "review" and not include_review):
             continue
-        text = lab.read_text(encoding="utf-8-sig", errors="replace").strip()
-        if not text:
-            continue
-        cid = w.stem
         if cid in seen_ids:
-            cid = f"{w.parent.name}__{w.stem}"
+            cid = f"{w.parent.name}__{cid}"
         seen_ids.add(cid)
 
-        m = meta_map.get(w.stem, {})
-        status = m.get("status", "keep")
-        if status in ("drop", "singing"):
-            continue
-
-        try:
-            info = sf.info(str(w))
-            dur = info.frames / float(info.samplerate)
-        except Exception:
-            continue
+        dur = None
+        if hint_sec not in (None, ""):
+            try:
+                dur = float(hint_sec)
+            except Exception:
+                dur = None
+        if dur is None:
+            try:
+                info = sf.info(str(w))
+                dur = info.frames / float(info.samplerate)
+            except Exception:
+                continue
         if dur < 1.5:
             continue
 
-        tags = [t.strip().lower() for t in TAG_RE.findall(text) if t.strip()]
-        unique_tags = list(dict.fromkeys(tags))
+        unique_tags = list(dict.fromkeys(t.strip().lower() for t in TAG_RE.findall(text) if t.strip()))
         for t in unique_tags:
             total_tag_counts[t] += 1
         if not unique_tags:
@@ -205,10 +312,12 @@ def scan_clips(input_path: Path, recursive: bool) -> tuple[list[dict], Counter]:
             "text": text,
             "tags": unique_tags,
             "num_tags": len(unique_tags),
+            "starred": starred and status == "keep",
             "intensity": m.get("intensity", ""),
             "confidence": m.get("confidence", ""),
             "description": m.get("description", ""),
         })
+
     return all_clips, total_tag_counts
 
 
@@ -379,7 +488,7 @@ def select_candidates(
         kind = (
             "emotion" if tag in ct.CORE_EMOTION_SET
             else "delivery" if tag in ct.CORE_DELIVERY_SET
-            else "vocalization" if tag in ct.EVENT_POSITION_SET
+            else "vocalization" if tag in ct.CORE_VOCALIZATION_SET
             else "custom"
         )
         buckets_out.append({
@@ -489,12 +598,13 @@ def export_prototypes(
         if not c or new_text == (c.get("text") or "").strip():
             continue
         src = Path(c["wav"])
+        cand_lab = src.with_suffix(".lab")
         edited_labs.append({
             "id": cid,
             "original_text": c.get("text", ""),
             "new_text": new_text,
             "source_wav": str(src),
-            "source_lab": str(src.with_suffix(".lab")),
+            "source_lab": str(cand_lab) if cand_lab.is_file() else "",
         })
 
     doc = {
@@ -826,6 +936,12 @@ def write_launcher_bat(
     ]
     if args.tags:
         cmd_parts.append(f'--tags "{args.tags}"')
+    if getattr(args, "decisions", None):
+        cmd_parts.append(f'--decisions "{_bat_path_expr(args.decisions.resolve(), bat_dir)}"')
+    if getattr(args, "audio_dir", None):
+        cmd_parts.append(f'--audio-dir "{_bat_path_expr(args.audio_dir.resolve(), bat_dir)}"')
+    if getattr(args, "include_review", False):
+        cmd_parts.append("--include-review")
     if args.recursive:
         cmd_parts.append("--recursive")
     if args.no_auto_exit:
@@ -852,7 +968,10 @@ def write_launcher_bat(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--input", type=Path, help="datasets/tts directory or folder of WAV+LAB pairs")
+    ap.add_argument("--input", type=Path, help="Review pool dir/manifest (review.html, summary.csv, results.jsonl — zero WAV copy) or datasets/tts dir of WAV+LAB pairs")
+    ap.add_argument("--decisions", type=Path, default=None, help="Optional speech review decisions.json to overlay onto a review pool (auto-loaded if present alongside --input)")
+    ap.add_argument("--audio-dir", type=Path, default=None, help="Optional preprocessed audio root when manifest rows omit audio URLs (auto-detected from ancestor preprocessed/ dir)")
+    ap.add_argument("--include-review", action="store_true", help="Also include status=review clips from a review pool (default: keep only)")
     ap.add_argument("--output", type=Path, required=True, help="Output directory for candidates.json, prototypes.json, and anchors_16k/")
     ap.add_argument("--tags", type=str, default="", help="Comma-separated tags to include (empty = auto all tags with >= min-bucket-size)")
     ap.add_argument("--per-bucket", type=int, default=20, help="Pre-selected candidate count per tag bucket (default: 20)")
@@ -1005,9 +1124,15 @@ def main() -> None:
     if not args.input:
         raise SystemExit("--input is required unless --apply-selections is used")
 
-    clips, counts = scan_clips(args.input.resolve(), recursive=args.recursive)
+    clips, counts = scan_clips(
+        args.input.resolve(),
+        recursive=args.recursive,
+        decisions=args.decisions,
+        audio_dir=args.audio_dir,
+        include_review=args.include_review,
+    )
     if not clips:
-        raise SystemExit(f"No valid WAV+LAB pairs found in {args.input}")
+        raise SystemExit(f"No valid WAV+LAB pairs or review manifest clips found in {args.input}")
 
     req_tags = [t.strip() for t in args.tags.split(",") if t.strip()] or None
     doc = select_candidates(
